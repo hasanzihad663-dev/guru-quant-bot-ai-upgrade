@@ -70,7 +70,7 @@ class SecurePreferences(context: Context) {
 
     fun isServerConfigured(): Boolean {
         val url = serverUrl
-        return url.startsWith("https://") || url.startsWith("http://") && !url.contains("YOUR-BACKEND-HOST")
+        return (url.startsWith("https://") || url.startsWith("http://")) && !url.contains("YOUR-BACKEND-HOST")
     }
 
     fun clearSession() {

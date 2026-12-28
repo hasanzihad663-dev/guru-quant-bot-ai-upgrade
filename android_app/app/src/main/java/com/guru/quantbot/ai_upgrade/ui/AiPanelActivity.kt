@@ -169,6 +169,10 @@ class AiPanelActivity : AppCompatActivity() {
     }
 
     private fun checkServerHealth() {
+        if (!prefs.isServerConfigured()) {
+            AiRobotController.setConnectionStatus(false, "Backend: Not set • Direct Live Crypto: Ready")
+            return
+        }
         tvConnStatus.text = "Server: Checking…"
         tvConnStatus.setTextColor(ContextCompat.getColor(this, R.color.ai_wait))
         lifecycleScope.launch {
@@ -185,7 +189,7 @@ class AiPanelActivity : AppCompatActivity() {
                     AiRobotController.setConnectionStatus(ok, label)
                 }
                 is ApiResult.Error -> {
-                    AiRobotController.setConnectionStatus(false, "Offline — ${res.message}")
+                    AiRobotController.setConnectionStatus(false, "Backend offline • Direct Live Crypto: Ready")
                 }
             }
         }
@@ -193,17 +197,19 @@ class AiPanelActivity : AppCompatActivity() {
 
     private fun runManualAnalysis() {
         persistSelection()
-        if (!prefs.isLoggedIn()) {
-            Toast.makeText(this, "Please configure server URL and sign in first.", Toast.LENGTH_LONG).show()
-            startActivity(Intent(this, AuthSettingsActivity::class.java))
-            return
-        }
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val res = api.requestSignal(prefs.activeSymbol, prefs.activeAssetClass, prefs.activeTimeframe)
+            val res = if (prefs.isServerConfigured() && prefs.isLoggedIn()) {
+                api.requestSignal(prefs.activeSymbol, prefs.activeAssetClass, prefs.activeTimeframe)
+            } else if (prefs.activeAssetClass == "crypto") {
+                com.guru.quantbot.ai_upgrade.data.DirectCryptoEngine.analyzeLive(prefs.activeSymbol, prefs.activeTimeframe)
+            } else {
+                ApiResult.Error("Forex requires your backend server URL + Forex API key (TwelveData/AlphaVantage/OANDA). Tap Server to configure.")
+            }
             progress.visibility = View.GONE
             when (res) {
                 is ApiResult.Success -> {
+                    com.guru.quantbot.ai_upgrade.data.LocalSignalStore(this@AiPanelActivity).saveSignal(res.data)
                     AiRobotController.setLatestSignal(res.data)
                     renderSignal(res.data)
                 }
@@ -216,13 +222,15 @@ class AiPanelActivity : AppCompatActivity() {
 
     private fun runMtfAnalysis() {
         persistSelection()
-        if (!prefs.isLoggedIn()) {
-            startActivity(Intent(this, AuthSettingsActivity::class.java))
-            return
-        }
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val res = api.requestMultiTimeframe(prefs.activeSymbol, prefs.activeAssetClass)
+            val res = if (prefs.isServerConfigured() && prefs.isLoggedIn()) {
+                api.requestMultiTimeframe(prefs.activeSymbol, prefs.activeAssetClass)
+            } else if (prefs.activeAssetClass == "crypto") {
+                com.guru.quantbot.ai_upgrade.data.DirectCryptoEngine.analyzeMultiTimeframe(prefs.activeSymbol)
+            } else {
+                ApiResult.Error("Forex MTF requires your backend server URL + Forex API key.")
+            }
             progress.visibility = View.GONE
             when (res) {
                 is ApiResult.Success -> {
@@ -234,6 +242,7 @@ class AiPanelActivity : AppCompatActivity() {
                     }
                     tvSigIndicators.text = "Multi-timeframe consensus"
                     tvSigExplanation.text = mtf.alignmentSummary
+                    tvSigTimestamp.text = mtf.timeframeResults.lastOrNull()?.dataProvider ?: ""
                 }
                 is ApiResult.Error -> renderError(res.message)
             }
@@ -244,22 +253,40 @@ class AiPanelActivity : AppCompatActivity() {
         persistSelection()
         val q = etQuestion.text.toString().trim()
         if (q.isEmpty()) return
-        if (!prefs.isLoggedIn()) {
-            startActivity(Intent(this, AuthSettingsActivity::class.java))
-            return
-        }
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val res = api.askAssistant(q, prefs.activeSymbol, prefs.activeAssetClass, prefs.activeTimeframe)
-            progress.visibility = View.GONE
-            when (res) {
-                is ApiResult.Success -> {
-                    tvAssistantReply.text = "${res.data.answer}\n\n[Source: ${res.data.provider}]"
-                    res.data.groundedSignal?.let { renderSignal(it) }
+            if (prefs.isServerConfigured() && prefs.isLoggedIn()) {
+                val res = api.askAssistant(q, prefs.activeSymbol, prefs.activeAssetClass, prefs.activeTimeframe)
+                progress.visibility = View.GONE
+                when (res) {
+                    is ApiResult.Success -> {
+                        tvAssistantReply.text = "${res.data.answer}\n\n[Source: ${res.data.provider}]"
+                        res.data.groundedSignal?.let { renderSignal(it) }
+                    }
+                    is ApiResult.Error -> tvAssistantReply.text = "Error: ${res.message}"
                 }
-                is ApiResult.Error -> {
-                    tvAssistantReply.text = "Error: ${res.message}"
+            } else if (prefs.activeAssetClass == "crypto") {
+                val res = com.guru.quantbot.ai_upgrade.data.DirectCryptoEngine.analyzeLive(prefs.activeSymbol, prefs.activeTimeframe)
+                progress.visibility = View.GONE
+                when (res) {
+                    is ApiResult.Success -> {
+                        val s = res.data
+                        com.guru.quantbot.ai_upgrade.data.LocalSignalStore(this@AiPanelActivity).saveSignal(s)
+                        renderSignal(s)
+                        tvAssistantReply.text = buildString {
+                            appendLine("Live Quant Summary for ${s.symbol} (${s.timeframe}):")
+                            appendLine("• Signal: ${s.action} (${s.confidence}% confidence)")
+                            appendLine("• Trend: ${s.trend}")
+                            appendLine("• Entry: ${s.entryPrice ?: "—"} | SL: ${s.stopLoss ?: "—"} | TP: ${s.takeProfit ?: "—"}")
+                            if (s.reasons.isNotEmpty()) appendLine("• Reasons: ${s.reasons.take(4).joinToString("; ")}")
+                            appendLine("\n(For open-ended AI chat, connect your backend server with Gemini/OpenAI key under Server.)")
+                        }
+                    }
+                    is ApiResult.Error -> tvAssistantReply.text = "Error: ${res.message}"
                 }
+            } else {
+                progress.visibility = View.GONE
+                tvAssistantReply.text = "Configure your backend server URL + API keys under Server for Forex and LLM Q&A."
             }
         }
     }

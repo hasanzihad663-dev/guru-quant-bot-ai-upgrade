@@ -11,8 +11,8 @@ android {
         applicationId = "com.guru.quantbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0-ai-upgrade"
+        versionCode = 3
+        versionName = "2.1.0-live-ready"
     }
 
     buildTypes {

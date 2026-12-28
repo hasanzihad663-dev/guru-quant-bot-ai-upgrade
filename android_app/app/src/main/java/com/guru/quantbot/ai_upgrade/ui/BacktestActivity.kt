@@ -57,7 +57,13 @@ class BacktestActivity : AppCompatActivity() {
 
             progress.visibility = View.VISIBLE
             lifecycleScope.launch {
-                val res = api.runBacktest(sym, assetClass, tf, strategy, capital)
+                val res = if (prefs.isServerConfigured() && prefs.isLoggedIn()) {
+                    api.runBacktest(sym, assetClass, tf, strategy, capital)
+                } else if (assetClass == "crypto") {
+                    com.guru.quantbot.ai_upgrade.data.DirectCryptoEngine.runBacktestLive(sym, tf, strategy, capital)
+                } else {
+                    ApiResult.Error("Forex backtesting requires your backend server URL + Forex API key.")
+                }
                 progress.visibility = View.GONE
                 when (res) {
                     is ApiResult.Success -> {

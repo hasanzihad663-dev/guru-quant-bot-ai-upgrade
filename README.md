@@ -1,8 +1,18 @@
-# GURU Quant Bot — Real AI Trading Upgrade Package
+# GURU Quant Bot — Real AI Trading Upgrade Package (v2.1.0)
+
+### Instant Download & Cloud Deploy
+- **Download Android APK (v2.1.0 — Live Crypto Ready Out of the Box!):**
+  https://github.com/hasanzihad663-dev/guru-quant-bot-ai-upgrade/raw/main/releases/GURU-Quant-Bot-v2.1.0.apk
+- **Download Full Source Code ZIP (Backend + Android + Docker + Tests):**
+  https://github.com/hasanzihad663-dev/guru-quant-bot-ai-upgrade/raw/main/releases/GURU-Quant-Bot-v2.1.0-Source.zip
+- **One-Click Backend Cloud Deploy (Render + Free PostgreSQL):**
+  Use the included [`render.yaml`](render.yaml) blueprint via Render Dashboard → **New → Blueprint** → connect this repository.
 
 > **Important (Existing App Preservation):**  
 > Only the `AndroidManifest.xml` snippet for **GURU Quant Bot** was provided in chat — the original `MainActivity`, `FloatingBotService`, layouts, and Gradle files were **not** uploaded.  
 > To guarantee **zero damage or replacement** of your existing app, every new Android feature lives inside the isolated module `com.guru.quantbot.ai_upgrade` with `ai_*` prefixed resources.
+
+> **v2.1.0 Upgrade:** Includes `DirectCryptoEngine.kt` (real keyless HTTPS Binance market data + RSI/MACD/EMA/ATR/S&R/Candlestick/MTF/Backtesting) so live Crypto signals, Floating AI Robot alerts, History, and Backtests work **immediately upon installing the APK**, even before deploying the optional backend server (required for Forex, AI Chart Screenshot Scanning, Login, and Cloud Sync). Never invents prices or fakes server connectivity!
 
 ---
 

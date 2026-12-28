@@ -100,31 +100,38 @@ class FloatingAiRobotService : Service() {
         analysisJob?.cancel()
         analysisJob = scope.launch {
             while (isActive && prefs.robotEnabled) {
-                when (val h = api.checkHealth()) {
-                    is ApiResult.Success -> {
-                        val dbOk = h.data.database.connected
-                        AiRobotController.setConnectionStatus(
-                            dbOk,
-                            if (dbOk) "Server: Online (DB connected)" else "Server: Degraded (DB offline)"
-                        )
-                    }
-                    is ApiResult.Error -> {
-                        AiRobotController.setConnectionStatus(false, "Server: Offline")
-                    }
-                }
-
-                if (prefs.isLoggedIn()) {
-                    when (val res = api.requestSignal(prefs.activeSymbol, prefs.activeAssetClass, prefs.activeTimeframe)) {
+                val backendReady = prefs.isServerConfigured() && prefs.isLoggedIn()
+                if (prefs.isServerConfigured()) {
+                    when (val h = api.checkHealth()) {
                         is ApiResult.Success -> {
-                            val sig = res.data
-                            AiRobotController.setLatestSignal(sig)
-                            if (sig.action == "BUY" || sig.action == "SELL") {
-                                postSignalAlert(sig.symbol, sig.timeframe, sig.action, sig.confidence, sig.entryPrice)
-                            }
+                            val dbOk = h.data.database.connected
+                            AiRobotController.setConnectionStatus(
+                                dbOk,
+                                if (dbOk) "Server: Online (DB connected)" else "Server: Degraded (DB offline)"
+                            )
                         }
                         is ApiResult.Error -> {
-                            // Never fabricate a signal when backend fails
+                            AiRobotController.setConnectionStatus(false, "Backend offline • Direct Live Crypto: Ready")
                         }
+                    }
+                } else {
+                    AiRobotController.setConnectionStatus(false, "Backend: Not set • Direct Live Crypto: Ready")
+                }
+
+                val sigResult = if (backendReady) {
+                    api.requestSignal(prefs.activeSymbol, prefs.activeAssetClass, prefs.activeTimeframe)
+                } else if (prefs.activeAssetClass == "crypto") {
+                    com.guru.quantbot.ai_upgrade.data.DirectCryptoEngine.analyzeLive(prefs.activeSymbol, prefs.activeTimeframe)
+                } else {
+                    null
+                }
+
+                if (sigResult is ApiResult.Success) {
+                    val sig = sigResult.data
+                    com.guru.quantbot.ai_upgrade.data.LocalSignalStore(this@FloatingAiRobotService).saveSignal(sig)
+                    AiRobotController.setLatestSignal(sig)
+                    if (sig.action == "BUY" || sig.action == "SELL") {
+                        postSignalAlert(sig.symbol, sig.timeframe, sig.action, sig.confidence, sig.entryPrice)
                     }
                 }
                 delay(ANALYSIS_INTERVAL_MS)

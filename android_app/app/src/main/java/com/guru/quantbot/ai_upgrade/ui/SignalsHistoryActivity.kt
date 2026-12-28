@@ -40,15 +40,24 @@ class SignalsHistoryActivity : AppCompatActivity() {
     }
 
     private fun loadHistory() {
+        val prefs = SecurePreferences(this)
+        if (!prefs.isServerConfigured() || !prefs.isLoggedIn()) {
+            val local = com.guru.quantbot.ai_upgrade.data.LocalSignalStore(this).getSignals()
+            adapter.submit(local)
+            tvStatus.text = "${local.size} local real signal record(s) (connect Server to sync to cloud DB)."
+            return
+        }
         tvStatus.text = "Loading saved signals from database…"
         lifecycleScope.launch {
             when (val res = api.fetchSignalHistory(100)) {
                 is ApiResult.Success -> {
                     adapter.submit(res.data)
-                    tvStatus.text = "${res.data.size} signal record(s) loaded."
+                    tvStatus.text = "${res.data.size} cloud signal record(s) loaded."
                 }
                 is ApiResult.Error -> {
-                    tvStatus.text = "Error: ${res.message}"
+                    val local = com.guru.quantbot.ai_upgrade.data.LocalSignalStore(this@SignalsHistoryActivity).getSignals()
+                    adapter.submit(local)
+                    tvStatus.text = "Backend offline (${res.message}) — showing ${local.size} local record(s)."
                 }
             }
         }
