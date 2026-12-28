@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ai_robot_root"
+    android:layout_width="54dp"
+    android:layout_height="54dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <FrameLayout
+        android:id="@+id/ai_robot_bubble"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center"
+        android:background="@drawable/ai_robot_bubble_bg"
+        android:elevation="8dp">
+
+        <ImageView
+            android:id="@+id/ai_robot_icon"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:contentDescription="AI Robot Assistant"
+            android:src="@drawable/ai_ic_robot" />
+    </FrameLayout>
+
+    <View
+        android:id="@+id/ai_robot_status_dot"
+        android:layout_width="13dp"
+        android:layout_height="13dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="2dp"
+        android:layout_marginEnd="2dp"
+        android:background="@drawable/ai_status_dot"
+        android:elevation="10dp" />
+
+</FrameLayout>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ai_bg_dark">#FF0B0F17</color>
+    <color name="ai_card_bg">#FF141B29</color>
+    <color name="ai_card_stroke">#FF26324A</color>
+    <color name="ai_accent">#FF00D4AA</color>
+    <color name="ai_accent_dim">#FF1E5650</color>
+    <color name="ai_blue">#FF3B82F6</color>
+    <color name="ai_buy">#FF10B981</color>
+    <color name="ai_sell">#FFEF4444</color>
+    <color name="ai_wait">#FFF59E0B</color>
+    <color name="ai_offline">#FF6B7280</color>
+    <color name="ai_text_primary">#FFF3F4F6</color>
+    <color name="ai_text_secondary">#FF9CA3AF</color>
+</resources>

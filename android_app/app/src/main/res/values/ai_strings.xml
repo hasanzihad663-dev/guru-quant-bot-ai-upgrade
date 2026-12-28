@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GURU Quant Bot</string>
+    <string name="ai_panel_title">AI Robot Assistant</string>
+    <string name="ai_scanner_title">AI Chart Scanner</string>
+    <string name="ai_signals_title">Signal History &amp; Sync</string>
+    <string name="ai_backtest_title">Strategy Backtester</string>
+    <string name="ai_auth_title">Backend Server &amp; Security</string>
+    <string name="ai_default_server_url">https://YOUR-BACKEND-HOST</string>
+</resources>

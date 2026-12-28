@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/ai_bg_dark"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/ai_scanner_title"
+            android:textColor="@color/ai_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Upload a chart screenshot. Sent securely to your backend Vision AI (no API key stored on device)."
+            android:textColor="@color/ai_text_secondary"
+            android:textSize="12sp" />
+
+        <ImageView
+            android:id="@+id/ai_iv_preview"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/ai_card_bg"
+            android:contentDescription="Selected chart screenshot"
+            android:scaleType="fitCenter" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/ai_et_scan_symbol"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/ai_card_bg"
+                android:hint="Symbol hint (e.g. EURUSD)"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/ai_text_primary"
+                android:textColorHint="@color/ai_text_secondary"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/ai_et_scan_tf"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="0.7"
+                android:background="@drawable/ai_card_bg"
+                android:hint="TF (e.g. 15m)"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/ai_text_primary"
+                android:textColorHint="@color/ai_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/ai_btn_pick_chart"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="Pick Screenshot" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/ai_btn_run_scan"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/ai_accent"
+                android:text="Scan with AI"
+                android:textColor="#FF041016" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/ai_scan_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/ai_tv_scan_result"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/ai_card_bg"
+            android:padding="14dp"
+            android:text="Select a chart image and tap Scan with AI."
+            android:textColor="@color/ai_text_primary"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>
