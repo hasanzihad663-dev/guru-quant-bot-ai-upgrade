@@ -232,6 +232,20 @@ class QuantViewModel(application: Application) : AndroidViewModel(application) {
         BotStateHolder.setQuotexSelection(asset, expiry, isOtc)
 
     fun analyzeQuotex(asset: QuotexAsset, expiry: QuotexExpiry, isOtc: Boolean) {
+        // v10.0: app-er bhitore scan-o eki niyom — code/admin
+        // unlimited, na hole daily 6ta free (floating shoho mot)
+        val access = com.example.data.AccessManager(
+            getApplication<Application>()
+        )
+        if (!access.hasUnlimitedScan(getApplication<Application>()) &&
+            !access.tryConsumeFreeScan()
+        ) {
+            _quotexError.value = "Aajker 6ta free scan sesh. " +
+                "Admin Zihad-er kach theke code nao: 7 din 200 taka / " +
+                "30 din 600 taka / Lifetime 1000 taka. " +
+                "Engine tab-e code bosale unlimited scan hobe."
+            return
+        }
         BotStateHolder.setQuotexSelection(asset, expiry, isOtc)
         _isQuotexAnalyzing.value = true
         _quotexError.value = null
@@ -259,6 +273,17 @@ class QuantViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Pair scanner: category-r shob asset scan kore strong signal rank. */
     fun scanQuotex(category: com.example.data.QuotexCategory, expiry: QuotexExpiry, isOtc: Boolean) {
+        // v10.0: pair scanner onek pair ekbare scan kore, tai
+        // free plan-e na — code thakle unlimited
+        val access = com.example.data.AccessManager(
+            getApplication<Application>()
+        )
+        if (!access.hasUnlimitedScan(getApplication<Application>())) {
+            _quotexError.value = "Pair Scanner code plan-e paba " +
+                "(7 din 200 / 30 din 600 / Lifetime 1000 taka). " +
+                "Free-te daily 6ta scan korte parba."
+            return
+        }
         val settings = BotStateHolder.settings.value
         _isScanning.value = true
         viewModelScope.launch {
@@ -835,6 +860,9 @@ class QuantViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDemoPracticeMode(value: Boolean) =
         BotStateHolder.updateSettings { it.copy(demoPracticeMode = value) }
+
+    fun setFadeMode(value: Boolean) =
+        BotStateHolder.updateSettings { it.copy(fadeMode = value) }
 
     fun setLossCooldown(value: Boolean) =
         BotStateHolder.updateSettings { it.copy(lossCooldownEnabled = value) }

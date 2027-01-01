@@ -17,20 +17,12 @@ import kotlin.math.abs
  */
 object V47 {
     private fun decided(entries: List<JournalEntry>) =
-        entries.filter { it.result == "WIN" || it.result == "LOSS" }
-            .sortedBy { it.timestampMs }
-    private fun netOf(e: JournalEntry): Double = when (e.result) {
-        "WIN" -> e.stake * e.payoutPct / 100.0
-        "LOSS" -> -e.stake
-        else -> 0.0
-    }
-    private fun signed(v: Double) =
-        (if (v >= 0) "+" else "-") + "%.2f".format(abs(v))
+        JournalStats.decided(entries)
+    private fun netOf(e: JournalEntry): Double = JournalStats.netOf(e)
+    private fun signed(v: Double) = JournalStats.signed(v)
     private fun winPct(list: List<JournalEntry>): Int =
-        if (list.isEmpty()) 0 else list.count { it.result == "WIN" } * 100 / list.size
-    private fun cal(ts: Long): Calendar =
-        Calendar.getInstance(TimeZone.getTimeZone("Asia/Dubai"))
-            .apply { timeInMillis = ts }
+        JournalStats.winPct(list)
+    private fun cal(ts: Long): Calendar = JournalStats.cal(ts)
     private fun dayKey(ts: Long): Int {
         val c = cal(ts)
         return c.get(Calendar.YEAR) * 1000 + c.get(Calendar.DAY_OF_YEAR)

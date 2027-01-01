@@ -297,7 +297,7 @@ fun GuruQuantApp(vm: QuantViewModel = viewModel()) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "GURU Quant Bot · v9.7",
+                        "GURU Quant Bot · v10.1",
                         color = TextPrimary,
                         fontFamily = SpaceGroteskFontFamily,
                         fontWeight = FontWeight.Bold,

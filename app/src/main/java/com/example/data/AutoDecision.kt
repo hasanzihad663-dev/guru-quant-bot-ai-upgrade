@@ -76,7 +76,8 @@ object ChartStructureAnalyzer {
         // v2.9: sesh candle-er weight sobcheye beshi (2.0) —
         // buy candle ashle score druto ghore, sell candle-eo
         // ulta-ta. Weight jogfol 5.0-i ache, scale ek.
-        val bodyWeights = doubleArrayOf(0.4, 0.6, 0.8, 1.2, 2.0)
+        // v9.9 last candle 40% -> 26% weight
+        val bodyWeights = doubleArrayOf(0.7, 0.85, 1.0, 1.15, 1.3)
         recent.forEachIndexed { i, c ->
             val weight = bodyWeights.getOrElse(i) { 1.0 }
             val body = c.close - c.open
@@ -265,7 +266,12 @@ fun autoDecision(
         else 0.0
     val effectiveBase = baseScore * (1.0 - blend) +
         baseScore.coerceIn(-30, 30) * blend
-    val rawFinalScore = (effectiveBase + flip * 0.55)
+    // v9.9 last-candle chasing fix: eki diker boro candle
+    // (spike) score khub barabe na (0.55 -> 0.18, pullback
+    // guard), kintu ulta diker shokto candle direction
+    // ghuriye CENTER ante parbe (0.40) — sticking-o hobe na.
+    val flipWeight = if (opposite) 0.40 else 0.18
+    val rawFinalScore = (effectiveBase + flip * flipWeight)
         .toInt().coerceIn(-100, 100)
     val conflict = (indicatorScore >= 25 && chartScore <= -25) ||
         (indicatorScore <= -25 && chartScore >= 25)
@@ -284,7 +290,12 @@ fun autoDecision(
     // asbe na — WAIT karon-e seta clear bola hobe. Sure% mane
     // confidence score, win guarantee na.
     val a = abs(finalScore).toDouble()
-    var confidence = (50 + a * 0.30 + a * a * 0.001).toInt().coerceIn(50, 65)
+    // v9.9 Sure mapping: cap 65-i, kintu score 45 ar 95 ek
+    // dekhabe na (45->63, 95->65). Exponential curve, fake
+    // barano na — Sure confidence, win probability na.
+    var confidence = kotlin.math.round(
+        50.0 + 15.0 * (1.0 - kotlin.math.exp(-a / 20.0))
+    ).toInt().coerceIn(50, 65)
     if (conflict) confidence = (confidence - 10).coerceAtLeast(50)
     // High Sure Mode gate = sudhu displayed Sure% vs threshold.
     // v1.4 fix: age ekta lukano "strong confluence" second gate chilo
@@ -413,5 +424,68 @@ object SignalTrailLogic {
             last.direction == entry.direction
         ) return current
         return (current + entry).takeLast(max.coerceAtLeast(1))
+    }
+}
+
+/**
+ * v9.9 Fade / Mean-Reversion mode (optional, default OFF).
+ * Spike/exhaustion-e ulta direction SHUDHU strong evidence
+ * (kompokkhe 3ta) hole; exhaustion ache kintu evidence kom
+ * hole CENTER. Normal market-e fade kichu kore na.
+ * Win guarantee na — 1m noise-e fade-o vul hote pare.
+ */
+object FadeMode {
+    data class Result(
+        val exhaustion: Boolean,
+        val evidence: Int,
+        /** Ulta direction sign (+1 BUY / -1 SELL), 0 = CENTER/nai */
+        val directionSign: Int,
+        val noteBangla: String
+    )
+    fun evaluate(candles: List<Candle>): Result {
+        if (candles.size < 60) return Result(false, 0, 0,
+            "Fade: candle kom, fade signal nai.")
+        val closes = candles.map { it.close }
+        val price = closes.last()
+        val atr = Indicators.atr(candles).coerceAtLeast(1e-9)
+        val ema21 = Indicators.emaSeries(closes, 21).last()
+        val stretch = (price - ema21) / atr
+        val rsi = Indicators.rsi(closes, 14)
+        val bb = Indicators.bollinger(closes)
+        val last = candles.last()
+        val bodyAtr = (last.close - last.open) / atr
+        val range = (last.high - last.low).coerceAtLeast(1e-9)
+        val upperWick = (last.high - maxOf(last.open, last.close)) / range
+        val lowerWick = (minOf(last.open, last.close) - last.low) / range
+        val upExtreme = stretch > 1.5 || rsi >= 72 || bb.percentB >= 0.95
+        val downExtreme = stretch < -1.5 || rsi <= 28 || bb.percentB <= 0.05
+        if (!upExtreme && !downExtreme) return Result(false, 0, 0,
+            "Fade: exhaustion nai, normal signal-i thakbe.")
+        var evidence = 0
+        if (upExtreme) {
+            if (stretch > 1.8) evidence++
+            if (rsi >= 72) evidence++
+            if (bb.percentB >= 0.95) evidence++
+            if (bodyAtr > 0.9) evidence++ // boro green spike
+            if (upperWick > 0.45) evidence++ // upor rejection
+        } else {
+            if (stretch < -1.8) evidence++
+            if (rsi <= 28) evidence++
+            if (bb.percentB <= 0.05) evidence++
+            if (bodyAtr < -0.9) evidence++
+            if (lowerWick > 0.45) evidence++
+        }
+        val dir = when {
+            evidence >= 3 && upExtreme -> -1
+            evidence >= 3 && downExtreme -> 1
+            else -> 0
+        }
+        val note = when {
+            dir != 0 -> "Fade mode: exhaustion evidence $evidence/5 " +
+                "shokto, tai ulta direction. Guarantee na."
+            else -> "Fade mode: exhaustion ache kintu evidence " +
+                "$evidence/5 kom, tai CENTER — ulta trade nio na."
+        }
+        return Result(true, evidence, dir, note)
     }
 }

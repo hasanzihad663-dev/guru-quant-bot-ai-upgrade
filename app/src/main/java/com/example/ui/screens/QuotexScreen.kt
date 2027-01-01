@@ -528,6 +528,32 @@ fun QuotexScreen(state: QuantUiState, vm: QuantViewModel) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
+                            "↩️ Fade / Mean-Reversion Mode (v9.9)",
+                            color = TextPrimary, fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Default OFF. ON thakle boro spike/" +
+                                "exhaustion-e strong evidence hole " +
+                                "ulta direction, evidence kom hole " +
+                                "CENTER. Normal market-e ager motoi. " +
+                                "Win guarantee na, demo-te test koro.",
+                            color = TextMuted, fontSize = 11.sp
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = state.settings.fadeMode,
+                        onCheckedChange = { vm.setFadeMode(it) }
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
                             "🔒 Signal Lock (v8.0)",
                             color = TextPrimary, fontSize = 14.sp,
                             fontWeight = FontWeight.Bold

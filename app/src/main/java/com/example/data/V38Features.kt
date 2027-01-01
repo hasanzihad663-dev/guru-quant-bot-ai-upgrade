@@ -15,11 +15,7 @@ object V38 {
     private fun decided(entries: List<JournalEntry>) =
         entries.filter { it.result == "WIN" || it.result == "LOSS" }
 
-    private fun netOf(e: JournalEntry): Double = when (e.result) {
-        "WIN" -> e.stake * e.payoutPct / 100.0
-        "LOSS" -> -e.stake
-        else -> 0.0
-    }
+    private fun netOf(e: JournalEntry): Double = JournalStats.netOf(e)
 
     private fun accText(label: String, list: List<JournalEntry>): String {
         if (list.isEmpty()) return "$label: data nai"

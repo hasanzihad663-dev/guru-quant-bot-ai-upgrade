@@ -399,6 +399,20 @@ fun EngineScreen(state: QuantUiState, vm: QuantViewModel) {
         }
         var adminUnlocked by remember { mutableStateOf(false) }
         var adminError by remember { mutableStateOf<String?>(null) }
+        var redeemCodeInput by remember { mutableStateOf("") }
+        var redeemMessage by remember { mutableStateOf<String?>(null) }
+        var planStatus by remember {
+            mutableStateOf(accessManager.planStatusBangla(context))
+        }
+        var adUnitInput by remember {
+            mutableStateOf(
+                com.example.data.RewardedAds.unitId(context)
+            )
+        }
+        var adMessage by remember { mutableStateOf<String?>(null) }
+        var adProgress by remember {
+            mutableStateOf(accessManager.adProgressToday())
+        }
         QuantCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
@@ -450,7 +464,7 @@ fun EngineScreen(state: QuantUiState, vm: QuantViewModel) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "GURU Quant Bot v2.2",
+                            "GURU Quant Bot v10.1",
                             color = TextMuted, fontSize = 12.sp
                         )
                         Text(
@@ -481,14 +495,173 @@ fun EngineScreen(state: QuantUiState, vm: QuantViewModel) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Onno kauke app dile ekhan theke access code baniye dao. " +
-                        "Se prothom bar code ta dile app khulbe, tarpor se " +
-                        "nijer alada PIN set korbe — tomar PIN lagbe na. " +
-                        "Code-er meyad mane oi somoyer moddhe code use korte " +
-                        "hobe; ekbar PIN set hole oi phone-e ar code lagbe na.",
+                    "Plan: Free daily 6 scan · 7 din 200 taka · " +
+                        "30 din 600 taka · Lifetime 1000 taka. " +
+                        "Code thakle unlimited scan; meyad sesh hole " +
+                        "abar daily 6ta free scan. Floating icon scan " +
+                        "sob user-i korte parbe (free limit/code shoho).",
                     color = TextMuted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(8.dp))
+                Text(
+                    planStatus,
+                    color = EmeraldBull, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (!isAdminDevice) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = redeemCodeInput,
+                        onValueChange = {
+                            redeemCodeInput = it.uppercase().take(60)
+                            redeemMessage = null
+                        },
+                        label = { Text("Access Code Bosao (GURU-…)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val lockMs =
+                                accessManager.codeLockoutRemainingMs()
+                            redeemMessage = if (lockMs > 0) {
+                                "Onekbar vul code! " +
+                                    "${(lockMs / 1000) + 1} second por " +
+                                    "try koro."
+                            } else when (
+                                val result =
+                                    AccessCode.verify(redeemCodeInput)
+                            ) {
+                                is com.example.data.AccessCodeResult.Valid -> {
+                                    if (accessManager.isCodeAlreadyUsed(
+                                            redeemCodeInput
+                                        )
+                                    ) {
+                                        "Ei code ei phone-e agei use " +
+                                            "hoye geche. Notun code nao."
+                                    } else {
+                                        accessManager.markCodeUsed(
+                                            redeemCodeInput
+                                        )
+                                        accessManager.resetCodeAttempts()
+                                        accessManager.markActivated()
+                                        accessManager.markUser()
+                                        accessManager.setPlan(
+                                            result.expiryEpochDay,
+                                            if (result.expiryEpochDay == 0L) {
+                                                "Lifetime plan"
+                                            } else {
+                                                "Code plan"
+                                            }
+                                        )
+                                        redeemCodeInput = ""
+                                        planStatus = accessManager
+                                            .planStatusBangla(context)
+                                        "✅ Code boseche — ekhon " +
+                                            "unlimited scan!"
+                                    }
+                                }
+                                is com.example.data.AccessCodeResult
+                                    .Expired -> {
+                                    accessManager
+                                        .recordFailedCodeAttempt()
+                                    "Code-er meyad sesh. Admin Zihad-er " +
+                                        "kach theke notun code nao."
+                                }
+                                com.example.data.AccessCodeResult
+                                    .Invalid -> {
+                                    accessManager
+                                        .recordFailedCodeAttempt()
+                                    "Code vul. Thikmoto likhe abar " +
+                                        "try koro."
+                                }
+                            }
+                        },
+                        Modifier.fillMaxWidth()
+                    ) { Text("🔑 Code Bosiye Unlimited Koro") }
+                    if (redeemMessage != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            redeemMessage!!,
+                            color = AmberNeutral, fontSize = 12.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "📺 Ad Dekhe Free Scan",
+                    color = TextPrimary,
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold, fontSize = 15.sp
+                )
+                Text(
+                    "2ta rewarded ad dekhle +2 free scan — jotobar dekhba " +
+                        "totobar paba, daily cap nai (aaj ad " +
+                        "$adProgress/2). Admin Zihad-er real AdMob ID " +
+                        "bosano ache; app review pending thakle ad " +
+                        "nao aste pare — fake ad dekhano hobe na.",
+                    color = TextMuted, fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val activity = context as? android.app.Activity
+                        if (activity == null) {
+                            adMessage = "Ad ekhan theke khola gelo na."
+                        } else {
+                            com.example.data.RewardedAds.showRewardedAd(
+                                activity,
+                                onReward = { granted ->
+                                    adProgress = accessManager
+                                        .adProgressToday()
+                                    planStatus = accessManager
+                                        .planStatusBangla(context)
+                                    adMessage = if (granted > 0) {
+                                        "🎉 +$granted free scan jog " +
+                                            "holo! Aaj aro " +
+                                            "${accessManager.freeScansLeftToday()}ta " +
+                                            "scan baki."
+                                    } else {
+                                        "✅ 1ta ad sesh ($adProgress/2). " +
+                                            "Aro 1ta ad dekhle +2 scan."
+                                    }
+                                },
+                                onMessage = { adMessage = it }
+                            )
+                        }
+                    },
+                    Modifier.fillMaxWidth()
+                ) { Text("📺 Ad Dekho — 2 Ad = +2 Scan") }
+                if (adMessage != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(adMessage!!, color = AmberNeutral, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = adUnitInput,
+                    onValueChange = { adUnitInput = it.take(80) },
+                    label = { Text("AdMob Rewarded Ad Unit ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        com.example.data.RewardedAds.saveUnitId(
+                            context, adUnitInput
+                        )
+                        adMessage = if (adUnitInput.isBlank()) {
+                            "Ad unit ID khali — ad setup baki."
+                        } else {
+                            "Ad unit ID save holo ei phone-e. " +
+                                "Shobar phone-e kaj korte porer " +
+                                "version-e ID app-e bosiye dite hobe."
+                        }
+                    },
+                    Modifier.fillMaxWidth()
+                ) { Text("Ad Unit ID Save Koro") }
                 if (!isAdminDevice) {
                     Text(
                         "🔒 Code banano sudhu Admin Zihad-er jonno. " +
@@ -557,7 +730,7 @@ fun EngineScreen(state: QuantUiState, vm: QuantViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("Code-er meyad:", color = TextSecondary, fontSize = 13.sp)
+                    Text("Plan bachai koro:", color = TextSecondary, fontSize = 13.sp)
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -608,7 +781,7 @@ fun EngineScreen(state: QuantUiState, vm: QuantViewModel) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "Meyad: ${shareExpiry.label}. Ei code ta jar phone-e " +
+                            "Plan: ${shareExpiry.label}. Ei code ta jar phone-e " +
                                 "app diba take dao. Code save thake na — hariye " +
                                 "gele notun code banao.",
                             color = TextSecondary, fontSize = 12.sp

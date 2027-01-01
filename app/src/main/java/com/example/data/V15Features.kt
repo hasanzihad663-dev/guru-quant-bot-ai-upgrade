@@ -178,6 +178,46 @@ data class WeeklyReport(
 }
 
 object JournalStats {
+
+    // v9.8 safe refactor: V41-V77-er hubhu ek helper gula ekhane
+    // ek jaygay; oi file-gular private helper ekhane delegate kore,
+    // hisab/behavior ager motoi, sudhu duplicate code komlo.
+    fun decided(entries: List<JournalEntry>): List<JournalEntry> =
+        entries.filter { it.result == "WIN" || it.result == "LOSS" }
+            .sortedBy { it.timestampMs }
+
+    fun netOf(e: JournalEntry): Double = when (e.result) {
+        "WIN" -> e.stake * e.payoutPct / 100.0
+        "LOSS" -> -e.stake
+        else -> 0.0
+    }
+
+    fun signed(v: Double): String =
+        (if (v >= 0) "+" else "-") + "%.2f".format(kotlin.math.abs(v))
+
+    fun winPct(list: List<JournalEntry>): Int =
+        if (list.isEmpty()) 0
+        else list.count { it.result == "WIN" } * 100 / list.size
+
+    fun cal(ts: Long): java.util.Calendar =
+        java.util.Calendar.getInstance(
+            java.util.TimeZone.getTimeZone("Asia/Dubai")
+        ).apply { timeInMillis = ts }
+
+    fun session(h: Int): String = when (h) {
+        in 4..11 -> "Asia sokal"; in 12..16 -> "London dupur"
+        in 17..23 -> "NY sondhya"; else -> "govir rat"
+    }
+
+    fun sureBand(c: Int): String = when {
+        c >= 63 -> "Sure 63%+"; c >= 58 -> "Sure 58-62%"
+        else -> "Sure 58%-er niche"
+    }
+
+    fun payoutBand(p: Double): String = when {
+        p >= 85 -> "payout 85%+"; p >= 75 -> "payout 75-84%"
+        else -> "payout 75%-er niche"
+    }
     fun pairAccuracy(journal: List<JournalEntry>): List<PairAccuracy> =
         journal.filter { it.result == "WIN" || it.result == "LOSS" }
             .groupBy { it.assetLabel }

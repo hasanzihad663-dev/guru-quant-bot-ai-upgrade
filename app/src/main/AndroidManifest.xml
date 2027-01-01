@@ -24,6 +24,11 @@
         android:usesCleartextTraffic="false"
         tools:targetApi="33">
 
+        <!-- AdMob: Zihad-er real app ID (2027-01-02 screenshot) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-7830005237072224~4469638016" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

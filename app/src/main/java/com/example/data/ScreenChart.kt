@@ -346,10 +346,7 @@ fun combineVerdict(
                 else -> 0
             },
             chartScore = chartScore,
-            mtfAgree = analysis.mtfNote?.let {
-                it.contains("confluence ache") ||
-                    it.contains("ek dike")
-            }
+            mtfAgree = analysis.mtfAgree
         )
     )
     val note = when {

@@ -78,11 +78,7 @@ object V33 {
         val maxDrawdown: Double, val consecLoss: Int, val overtrading: Boolean
     )
 
-    private fun netOf(e: JournalEntry): Double = when (e.result) {
-        "WIN" -> e.stake * e.payoutPct / 100.0
-        "LOSS" -> -e.stake
-        else -> 0.0
-    }
+    private fun netOf(e: JournalEntry): Double = com.example.data.JournalStats.netOf(e)
 
     // 20/21/255/256/257/265/269 daily-weekly summary, drawdown, overtrading
     fun journalStats(entries: List<JournalEntry>, nowMs: Long): JournalStats {

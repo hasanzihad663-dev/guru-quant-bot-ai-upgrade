@@ -604,13 +604,14 @@ object V16Indicators {
             it.high < max(it.open, it.close) || it.low > min(it.open, it.close) || it.close <= 0
         }
         var quality = 100
+        if (stale > timeframeSec) quality -= 15
         if (stale > timeframeSec * 3) quality -= 25
         if (stale > timeframeSec * 8) quality -= 25
         quality -= min(20, gaps * 4)
         quality -= min(30, badOhlc * 10)
         quality = quality.coerceIn(0, 100)
         val blocker = when {
-            stale > max(1800L, timeframeSec * 15) ->
+            stale > max(180L, timeframeSec * 3) ->
                 "Data stale: sesh candle ${stale / 60} minute purano — purano price diye signal deya hobe na, market bondho ba data bondho thakte pare."
             badOhlc > candles.size / 4 ->
                 "Data quality kharap (onek candle-er OHLC mile na) — signal deya hobe na."
@@ -765,7 +766,7 @@ object V16Indicators {
         var raw = 0.0
         fun add(name: String, value: String, score: Double, note: String) {
             raw += score
-            reasons.add(IndicatorReason(name, value, biasOf(score), note))
+            reasons.add(IndicatorReason(name, value, biasOf(score), note, IndicatorGroups.of(name)))
         }
 
         // Supertrend — v1.7: price line-er soman/kache hole neutral
@@ -977,6 +978,11 @@ object WalkForwardTuning {
         val noteBangla: String
     )
 
+    // v9.9 overfitting guard: choto sample diye tune na.
+    const val MIN_CANDLES = 360
+    const val MIN_TRAIN_TRADES = 30
+    const val MIN_VALID_TRADES = 20
+
     fun tune(
         candles: List<Candle>,
         config: QuantConfig,
@@ -986,57 +992,72 @@ object WalkForwardTuning {
         squeeze: Boolean = true
     ): TuningResult {
         val step = expiryCandles.coerceAtLeast(1)
-        if (candles.size < 120) {
+        if (candles.size < MIN_CANDLES) {
             val p = PROFILES[0]
             return TuningResult(p, 0, 0, 0.0,
-                "Walk-forward tuning: candle kom, tai default Balanced profile use hocche. Past result future-er guarantee na.")
+                "Walk-forward tuning OFF: candle ${candles.size} " +
+                "(kompokkhe $MIN_CANDLES lagbe) — choto sample-e " +
+                "overfit hobe bole default Balanced profile. " +
+                "Past result future-er guarantee na.")
         }
-        // Prottek profile-er jonno ekbar score series hisab (step 2)
-        val start = 70
+        // v9.9 true out-of-sample: profile bachai SHUDHU train
+        // fold diye, validation fold selection-e use hoy na
+        // (age train*0.6+valid*0.4 chilo = validation leakage).
+        // Backtest path live-er kachakachi: scoreParts/blend +
+        // ChartStructure + RecentFlip + autoDecision.
+        // Limitation: HTF/DXY/ScreenChart/journal blocker ekhane
+        // nai, tai live result alada hote pare.
+        val start = 220
         val indices = (start until candles.size - step step 2).toList()
-        val splitAt = indices.size * 2 / 3 // prothom 2/3 train, shesh 1/3 validate
+        val splitAt = indices.size * 2 / 3
         data class Stat(var trades: Int = 0, var wins: Int = 0)
         val trainStats = PROFILES.associateWith { Stat() }
         val validStats = PROFILES.associateWith { Stat() }
         indices.forEachIndexed { pos, i ->
-            val window = candles.subList(0, i + 1)
-            // Legacy ar v16 score alada kore ekbar-i hisab, profile diye blend
-            val (legacy, v16) = AnalysisEngine.scoreParts(window, config, patterns, divergence, squeeze)
+            val window = candles.subList(i - 219, i + 1)
+            val (legacy, v16) = AnalysisEngine.scoreParts(
+                window, config, patterns, divergence, squeeze)
+            val chart = ChartStructureAnalyzer.analyze(window).chartScore
+            val flip = RecentFlip.fromCandles(window)
             PROFILES.forEach { profile ->
-                val score = AnalysisEngine.blendScore(legacy, v16, profile.v16Weight)
-                if (abs(score) >= profile.scoreThreshold) {
-                    val win = if (score > 0) candles[i + step].close > candles[i].close
+                val ind = AnalysisEngine.blendScore(legacy, v16, profile.v16Weight)
+                val d = autoDecision(ind, chart, recentFlipScore = flip)
+                if (kotlin.math.abs(d.finalScore) >= profile.scoreThreshold &&
+                    d.directionSignal != QuotexSignal.WAIT) {
+                    val win = if (d.finalScore > 0)
+                        candles[i + step].close > candles[i].close
                     else candles[i + step].close < candles[i].close
-                    val stat = if (pos < splitAt) trainStats[profile]!! else validStats[profile]!!
+                    val stat = if (pos < splitAt) trainStats[profile]!!
+                        else validStats[profile]!!
                     stat.trades++
                     if (win) stat.wins++
                 }
             }
         }
-        // Train-e valo + validate-e kharap na, emon profile; trade kom hole penalty
         fun quality(s: Stat): Double {
-            if (s.trades < 5) return -1.0
-            val rate = s.wins.toDouble() / s.trades
-            // Wilson-ish shrinkage: kom trade-e rate-ke 50%-er dike tana
-            return (s.wins + 5.0) / (s.trades + 10.0) + min(s.trades, 30) * 0.001
+            if (s.trades < MIN_TRAIN_TRADES) return -1.0
+            return (s.wins + 5.0) / (s.trades + 10.0)
         }
-        val best = PROFILES.maxByOrNull { p ->
-            quality(trainStats[p]!!) * 0.6 + quality(validStats[p]!!) * 0.4
-        } ?: PROFILES[0]
-        val total = Stat(
-            trainStats[best]!!.trades + validStats[best]!!.trades,
-            trainStats[best]!!.wins + validStats[best]!!.wins
-        )
-        val rate = if (total.trades > 0) total.wins * 100.0 / total.trades else 0.0
-        val note = if (total.trades == 0) {
-            "Walk-forward tuning: ager candle-e kono profile-ei strong signal ashe nai, " +
-                "tai Balanced profile thaklo. Past result future-er guarantee na."
-        } else {
-            "Walk-forward tuning (ager ${candles.size} candle, train+validate fold): " +
-                "\"${best.nameBangla}\" profile best mileche — ${total.trades} trade, " +
-                "${total.wins} win (${"%.0f".format(rate)}%). " +
-                "Eta past data-r hisab, future-e win guarantee na."
+        val best = PROFILES.maxByOrNull { quality(trainStats[it]!!) }
+            ?: PROFILES[0]
+        val train = trainStats[best]!!
+        val valid = validStats[best]!!
+        if (train.trades < MIN_TRAIN_TRADES || valid.trades < MIN_VALID_TRADES) {
+            val p = PROFILES[0]
+            return TuningResult(p, valid.trades, valid.wins,
+                if (valid.trades > 0) valid.wins * 100.0 / valid.trades else 0.0,
+                "Walk-forward tuning OFF: sample kom " +
+                "(train ${train.trades} trade, validation ${valid.trades}; " +
+                "lagbe $MIN_TRAIN_TRADES/$MIN_VALID_TRADES) — overfit " +
+                "erate default Balanced profile. Guarantee na.")
         }
-        return TuningResult(best, total.trades, total.wins, rate, note)
+        val rate = valid.wins * 100.0 / valid.trades
+        val note = "Walk-forward (train diye bachai, validation " +
+            "out-of-sample): \"${best.nameBangla}\" profile — " +
+            "validation-e ${valid.trades} trade, ${valid.wins} win " +
+            "(${"%.0f".format(rate)}%). HTF/DXY/screen-chart " +
+            "backtest-e nai bole live alada hote pare. " +
+            "Past result, future win guarantee na."
+        return TuningResult(best, valid.trades, valid.wins, rate, note)
     }
 }

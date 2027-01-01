@@ -206,7 +206,9 @@ data class OverlaySettings(
     val sessionResetAtMs: Long = 0L,
     // v9.6 Demo Practice: demo-te nao beshi dekhabe,
     // real-er niyom ager motoi kora. Default OFF.
-    val demoPracticeMode: Boolean = false
+    val demoPracticeMode: Boolean = false,
+    // v9.9 Fade/Mean-Reversion optional, default OFF
+    val fadeMode: Boolean = false
     // Telegram bot token settings-e nai — Keystore-encrypted alada store-e
 )
 

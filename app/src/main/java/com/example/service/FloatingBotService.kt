@@ -1096,6 +1096,31 @@ class FloatingBotService : Service() {
             openPermissionGuide()
             return
         }
+        // v10.0 plan gate: code/admin hole unlimited; na hole
+        // daily 6ta free manual scan. Auto-scan free-te cholbe na
+        // (15 second por por scan-e 6ta ek minute-e sesh hoto) —
+        // free user nije SCAN chaple count hobe.
+        val accessManager = com.example.data.AccessManager(this)
+        if (!accessManager.hasUnlimitedScan(this)) {
+            if (fromAutoScan) return
+            if (!accessManager.tryConsumeFreeScan()) {
+                scanError = "Aajker 6ta free scan sesh. " +
+                    "Admin Zihad-er kach theke code nao: " +
+                    "7 din 200 taka / 30 din 600 taka / " +
+                    "Lifetime 1000 taka. Code app-er Engine tab-e " +
+                    "bosale unlimited scan hobe. Ba Engine tab-e 2ta ad " +
+                    "dekhle +2 scan. Kal abar 6ta free."
+                uiState = OverlayUiState.ERROR
+                rebuildContent(currentSnapshot())
+                return
+            }
+            Toast.makeText(
+                this,
+                "🆓 Free scan: aaj aro " +
+                    "${accessManager.freeScansLeftToday()}ta baki",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         if (fromAutoScan) lastAutoScanAtMs = System.currentTimeMillis()
         scanModeScreenshot = screenshotOnly
         // Gol icon bondho obosthay auto-scan chupchap hobe — page

@@ -113,21 +113,15 @@ fun V89GoldxCard(
         nowMs = nowMs
     )
 
-    // ---- Auto scan: candle close-er 5s age nije scan ----
-    // v9.2 robot sorano, sobsomoy ON. Session lock holeo
-    // scan cholbe (lock sudhu banner note, trade user-er).
+    // ---- Auto scan: v9.9 Zihad-er timing-er sathe miliye
+    // proti 15 second-e scan (age candle close-er 5s age
+    // scan hoto, seta 15s/no-scan-during-trade/7s/3s
+    // floating timing-er sathe conflict korto). SignalLock
+    // sudhu lock display-er jonno thaklo.
     LaunchedEffect(asset, expiry, isOtc) {
-        var lastDueCandle = -1L
         while (true) {
-            val nowSec = System.currentTimeMillis() / 1000
-            val due = com.example.data.SignalLock.autoScanDueCandle(
-                nowSec, expiry.seconds.toLong(), lastDueCandle
-            )
-            if (due != null && !isAnalyzing) {
-                lastDueCandle = due
-                vm.analyzeQuotex(asset, expiry, isOtc)
-            }
-            delay(500)
+            if (!isAnalyzing) vm.analyzeQuotex(asset, expiry, isOtc)
+            delay(15_000)
         }
     }
 

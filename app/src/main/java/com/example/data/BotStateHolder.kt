@@ -717,6 +717,7 @@ object BotStateHolder {
             highSureThreshold = V83Strong.effectiveThreshold(
                 settings.highSureThreshold, asset),
             strongSignalMode = settings.strongSignalMode,
+            fadeMode = settings.fadeMode,
             lossCooldownEnabled = settings.lossCooldownEnabled,
             dailyTargetLockEnabled = settings.dailyTargetLockEnabled,
             dailyTargetAmount = settings.dailyTargetAmount,
@@ -818,6 +819,7 @@ object BotStateHolder {
                                         settings.highSureThreshold, asset),
                                 strongSignalMode =
                                     settings.strongSignalMode,
+                                fadeMode = settings.fadeMode,
                                 lossCooldownEnabled =
                                     settings.lossCooldownEnabled,
                                 dailyTargetLockEnabled =

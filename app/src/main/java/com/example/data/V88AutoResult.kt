@@ -158,6 +158,31 @@ object JournalAutoResult {
         }.maxByOrNull { it.timestampMs }
 
     /**
+     * v9.8 fix (Claude review): exit price = expiry muhurter
+     * sobcheye kacher 1m candle-er CLOSE, ekhonkar sesh candle na.
+     * Candle close time (open + 60s) expiry theke 30 second-er
+     * beshi dure hole null — entry PENDING thakbe, vul dam diye
+     * Win/Loss bosbe na. Ekhono sesh na howa candle (close time
+     * future-e) neya hoy na, karon tar "close" ekhonkar dam.
+     * App onek pore khulleo expiry-r candle-i hisab hobe.
+     */
+    fun exitPriceFromCandles(
+        candles: List<Candle>, dueAtMs: Long, nowMs: Long
+    ): Double? {
+        val dueSec = dueAtMs / 1000L
+        return candles
+            .filter { it.close > 0.0 && !it.close.isNaN() }
+            .map { it to (it.timestampSec + 60L) }
+            .filter { (_, closeSec) ->
+                closeSec * 1000L <= nowMs + 5_000L &&
+                    kotlin.math.abs(closeSec - dueSec) <= 30L
+            }
+            .minByOrNull { (_, closeSec) ->
+                kotlin.math.abs(closeSec - dueSec)
+            }?.first?.close
+    }
+
+    /**
      * Exit price diye auto-mark kora entry banay; decide na hole
      * null (PENDING-i thakbe).
      */
@@ -168,7 +193,7 @@ object JournalAutoResult {
             exitPrice = exitPrice,
             autoResult = true,
             resultNote = otcNote(entry).ifBlank {
-                "External real price diye auto mark"
+                "Expiry-r candle-er external price diye auto mark (30s porjonto edik-odik hote pare)"
             }
         )
     }
@@ -219,15 +244,22 @@ object JournalAutoResolver {
         if (!mutex.tryLock()) return emptyList()
         try {
             val store = JournalStore(context)
+            // v9.8: notun entry age — purano atke thaka (data na
+            // pawa) entry notun gula-ke block korbe na. Asset/price
+            // na thaka entry slot-i nibe na.
             val due = store.load()
                 .filter { JournalAutoResult.isDue(it, nowMs) }
-                .sortedBy { it.timestampMs }
+                .filter {
+                    it.price > 0.0 &&
+                        JournalAutoResult.assetForLabel(it.assetLabel) != null
+                }
+                .sortedByDescending { it.timestampMs }
                 .take(MAX_PER_RUN)
             if (due.isEmpty()) return emptyList()
             val resolved = mutableListOf<JournalEntry>()
             for (entry in due) {
                 val exitPrice = runCatching {
-                    fetchExitPrice(context, entry)
+                    fetchExitPrice(context, entry, nowMs)
                 }.getOrNull() ?: continue
                 // Fetch-er por fresh load: majhe manual mark hoye
                 // gele ba entry muche gele overwrite hobe na
@@ -248,19 +280,21 @@ object JournalAutoResolver {
         }
     }
 
-    /** External real exit price; na pele null (fake price na). */
+    /** Expiry-r candle-er external real exit price; na pele null. */
     private suspend fun fetchExitPrice(
         context: Context,
-        entry: JournalEntry
+        entry: JournalEntry,
+        nowMs: Long
     ): Double? {
         if (entry.price <= 0.0) return null
+        val dueAt = JournalAutoResult.dueAtMs(entry) ?: return null
         val asset = JournalAutoResult.assetForLabel(entry.assetLabel)
             ?: return null
-        val close = if (asset.cryptoPair != null) {
+        val candles = if (asset.cryptoPair != null) {
             MarketDataRepository().fetchCandlesWithFallback(
                 BotStateHolder.settings.value.selectedServer,
                 asset.cryptoPair, Timeframe.M1
-            ).first.lastOrNull()?.close
+            ).first
         } else {
             val symbol = asset.yahooSymbol ?: return null
             YahooDataSource(
@@ -271,9 +305,8 @@ object JournalAutoResolver {
                 alphaVantageKey = {
                     SecureKeyStore(context.applicationContext)
                         .loadSecret(SecureKeyStore.ALPHAVANTAGE_KEY)
-                }).fetchCandlesWithSource(symbol, Timeframe.M1)
-                .first.lastOrNull()?.close
+                }).fetchCandlesWithSource(symbol, Timeframe.M1).first
         }
-        return close?.takeIf { it > 0.0 && !it.isNaN() }
+        return JournalAutoResult.exitPriceFromCandles(candles, dueAt, nowMs)
     }
 }

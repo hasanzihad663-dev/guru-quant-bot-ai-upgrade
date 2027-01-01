@@ -85,6 +85,7 @@ class BotPreferences(private val context: Context) {
         val TRAILING_REVERSE = floatPreferencesKey("trailing_reverse_v89")
         val SESSION_RESET_AT = longPreferencesKey("session_reset_at_v89")
         val DEMO_PRACTICE = booleanPreferencesKey("demo_practice_v96")
+        val FADE_MODE = booleanPreferencesKey("fade_mode_v99")
     }
 
     val settingsFlow: Flow<OverlaySettings> = context.botDataStore.data.map { p ->
@@ -168,7 +169,8 @@ class BotPreferences(private val context: Context) {
             trailingReversePct = (p[Keys.TRAILING_REVERSE] ?: 0.10f)
                 .toDouble().coerceIn(0.01, 5.0),
             sessionResetAtMs = p[Keys.SESSION_RESET_AT] ?: 0L,
-            demoPracticeMode = p[Keys.DEMO_PRACTICE] ?: false
+            demoPracticeMode = p[Keys.DEMO_PRACTICE] ?: false,
+            fadeMode = p[Keys.FADE_MODE] ?: false
         )
     }
 
@@ -239,6 +241,7 @@ class BotPreferences(private val context: Context) {
             p[Keys.TRAILING_REVERSE] = settings.trailingReversePct.toFloat()
             p[Keys.SESSION_RESET_AT] = settings.sessionResetAtMs
             p[Keys.DEMO_PRACTICE] = settings.demoPracticeMode
+            p[Keys.FADE_MODE] = settings.fadeMode
         }
     }
 }

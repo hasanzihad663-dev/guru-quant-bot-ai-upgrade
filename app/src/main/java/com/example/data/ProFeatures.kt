@@ -258,39 +258,52 @@ object ProFeatures {
         divergence: Boolean = true,
         squeeze: Boolean = true
     ): BacktestResult {
+        // v9.9 live-path backtest: scoreCandles + ChartStructure +
+        // RecentFlip + StrongFilter confirmation + autoDecision
+        // (Sure62 + strong gate). Limitation: HTF/DXY/ScreenChart/
+        // journal blocker/news ekhane nai — live result alada
+        // hote pare, eta past data, guarantee na.
         val step = expiryCandles.coerceAtLeast(1)
         var trades = 0
         var wins = 0
         var i = 60
         while (i + step < candles.size) {
-            val window = candles.subList(0, i + 1)
-            val (score, _) = AnalysisEngine.scoreCandles(
-                window, config, patterns, divergence, squeeze
-            )
-            if (abs(score) >= scoreThreshold) {
+            val window = candles.subList(maxOf(0, i - 219), i + 1)
+            val (ind, reasons) = AnalysisEngine.scoreCandles(
+                window, config, patterns, divergence, squeeze)
+            val chart = ChartStructureAnalyzer.analyze(window).chartScore
+            val dir = when { ind > 0 -> 1; ind < 0 -> -1; else -> 0 }
+            val confirmation = StrongFilter.confirmation(
+                reasons, dir, chartScore = chart)
+            val d = autoDecision(
+                ind, chart, highSureMode = true, highSureThreshold = 62,
+                recentFlipScore = RecentFlip.fromCandles(window),
+                strongSignalMode = true, confirmation = confirmation)
+            if (d.signal != QuotexSignal.WAIT &&
+                abs(d.finalScore) >= scoreThreshold) {
                 trades++
-                val entry = candles[i].close
-                val exit = candles[i + step].close
-                val win = if (score > 0) exit > entry else exit < entry
+                val win = if (d.finalScore > 0)
+                    candles[i + step].close > candles[i].close
+                else candles[i + step].close < candles[i].close
                 if (win) wins++
                 i += step
-            } else {
-                i++
-            }
+            } else i++
         }
         val losses = trades - wins
         val rate = if (trades > 0) wins * 100.0 / trades else 0.0
         val note = if (trades == 0) {
-            "Backtest: ager candle-e strong signal ashe nai, tai trade-o " +
-                "hoto na. Eta past data, future-er guarantee na."
+            "Backtest: ager candle-e strong take signal ashe nai, " +
+                "tai trade-o hoto na. HTF/DXY/screen-chart backtest-e " +
+                "nai. Eta past data, future-er guarantee na."
         } else {
-            "Backtest (ager ${candles.size} candle): $trades trade, " +
-                "$wins win / $losses loss (${"%.0f".format(rate)}%). " +
-                "Eta past result — future-e emon hobei, guarantee nai."
+            "Backtest (live-path, ager ${candles.size} candle): " +
+                "$trades trade, $wins win / $losses loss " +
+                "(${"%.0f".format(rate)}%). 80% payout-e break-even " +
+                "55.6% win lagbe. HTF/DXY/screen-chart nai bole " +
+                "live alada hote pare, guarantee na."
         }
         return BacktestResult(trades, wins, losses, rate, note)
     }
-
     // ---------- Kokhon nibe / nibe na nirdesh ----------
     /**
      * Clear Bangla nirdesh: Ekhon nao / Ekhon nio na + karon.

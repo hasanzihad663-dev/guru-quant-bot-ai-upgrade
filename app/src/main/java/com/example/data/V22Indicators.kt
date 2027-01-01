@@ -346,7 +346,7 @@ object V22Indicators {
         var raw = 0.0
         fun add(name: String, value: String, score: Double, note: String) {
             raw += score
-            reasons.add(IndicatorReason(name, value, biasOf(score), note))
+            reasons.add(IndicatorReason(name, value, biasOf(score), note, IndicatorGroups.of(name)))
         }
 
         // VWAP Band — volume thakle, na thakle score 0 honest

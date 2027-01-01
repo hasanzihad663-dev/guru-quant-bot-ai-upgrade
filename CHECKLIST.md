@@ -1,3 +1,36 @@
+# QA Checklist — GURU Quant Bot v9.9 (2027-01-01)
+
+## v9.9 — Last-candle chasing + correlated overload + fade
+- RecentFlip eki dike 0.55->0.18 (spike chase kom), ulta dike
+  0.40 (CENTER/flip, sticking na). Chart body last candle
+  40%->26%, Recent Momentum x2.0->x1.2 cap 26->18.
+- Indicator group cap (trend18/osc16/mom-vol16/level6),
+  v1.6/v1.9/v2.2 weight 20/5/5->12/4/4, exhaustion guard
+  kora (EUR/USD strong SELL win 33.8%, Gold 38.3% comment
+  verify). Sure cap 65, score45->63, 95->65 alada.
+- WalkForward: train-only selection, validation OOS,
+  min 360 candle/30 train/20 valid trade na hole tuning OFF.
+  Backtest live-path (autoDecision+chart+flip+StrongFilter),
+  HTF/DXY/ScreenChart limitation note.
+- StrongFilter structured group tag, ScreenChart mtfAgree
+  boolean, zero neutral. Stale data dampen/blocker kora,
+  Market Reality reason (1m noise, break-even 55.6%).
+- Fade/Mean-Reversion optional default OFF (Quotex tab,
+  Demo Practice-er niche), settings+backup save. Evidence
+  3/5+ hole ulta, na hole CENTER.
+- In-app auto scan 15s (5s pre-close conflict sorano);
+  floating 15s/no-scan-during-trade/7s/3s ager motoi.
+- Kraken real backtest (6 pair 1m+5m, n=2885, step2):
+  old dir 48.5% strong 47.8% (n=1313) take 48.2%;
+  new dir 48.4% strong 49.0% (n=771) take-strong 49.2%
+  (n=769), fade 52.0% (n=273) fade-CENTER 777.
+  Shob-i 55.6% break-even-er niche — demo only, guarantee na.
+- Build success, versionCode 90/v9.9 visible, cert v9.8 ek
+  (install over, uninstall na), test 148/149 pass
+  (1 known JSONObject stub). Drive size/md5 verify.
+- Phone test pending: install, v9.9 dekha, Fade toggle
+  OFF/ON, BUY/SELL/CENTER cycling, nao kom/beshi, journal.
+
 # QA Checklist — GURU Quant Bot v9.7 (2027-01-01)
 
 ## v9.7 — Signal Center (BrainMax-moto, honest)

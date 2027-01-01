@@ -27,6 +27,8 @@ object BackupManager {
                 .put("highSureMode", settings.highSureMode)
                 .put("highSureThreshold", settings.highSureThreshold)
                 .put("strongSignalMode", settings.strongSignalMode)
+                .put("fadeMode", settings.fadeMode)
+                .put("demoPracticeMode", settings.demoPracticeMode)
                 .put("lossCooldownEnabled", settings.lossCooldownEnabled)
                 .put("dailyTargetLockEnabled", settings.dailyTargetLockEnabled)
                 .put("dailyTargetAmount", settings.dailyTargetAmount)
@@ -144,6 +146,12 @@ object BackupManager {
                         ).coerceIn(50, 100),
                         strongSignalMode = s.optBoolean(
                             "strongSignalMode", cur.strongSignalMode
+                        ),
+                        fadeMode = s.optBoolean(
+                            "fadeMode", cur.fadeMode
+                        ),
+                        demoPracticeMode = s.optBoolean(
+                            "demoPracticeMode", cur.demoPracticeMode
                         ),
                         lossCooldownEnabled = s.optBoolean(
                             "lossCooldownEnabled", cur.lossCooldownEnabled

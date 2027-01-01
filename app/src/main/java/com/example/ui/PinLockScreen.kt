@@ -50,6 +50,7 @@ import com.example.data.AccessCode
 import com.example.data.AccessCodeResult
 import com.example.data.AccessManager
 import com.example.data.PinManager
+import com.example.data.PlanPolicy
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardElevated
 import com.example.ui.theme.CrimsonBear
@@ -96,12 +97,25 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     var codeInput by remember { mutableStateOf("") }
     var setPinAsAdmin by remember { mutableStateOf(false) }
+    var freeSetup by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var lockoutSec by remember { mutableIntStateOf(0) }
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
+    // v10.1: free user PIN chara soja app-e dhuke
+    val freeNoPin = remember {
+        !PlanPolicy.needsPin(
+            isAdmin = accessManager.isAdminDevice(context),
+            activated = accessManager.isActivated(),
+            freeChosen = accessManager.isFreeUser(context)
+        )
+    }
     LaunchedEffect(Unit) {
+        if (freeNoPin) {
+            onUnlocked()
+            return@LaunchedEffect
+        }
         while (true) {
             lockoutSec = (pinManager.lockoutRemainingMs() / 1000).toInt()
             delay(500)
@@ -122,13 +136,15 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
 
     fun finishSetPin(pin: String) {
         pinManager.changePin(pin)
-        accessManager.markActivated()
+        // v10.0 free setup-e activated na — daily 6 scan limit thakbe
+        if (!freeSetup) accessManager.markActivated()
         // Owner setup / legacy owner = Admin Zihad; code diye dhukle user
         if (setPinAsAdmin || mode == LockMode.LEGACY_SET_PIN) {
             accessManager.markAdmin()
         } else {
             accessManager.markUser()
         }
+        freeSetup = false
         accessManager.markLegacyPromptDone()
         entered = ""
         firstPin = ""
@@ -154,7 +170,7 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
                 } else {
                     val lockUntil = pinManager.recordFailedAttempt()
                     shakeError(
-                        if (lockUntil > 0) "Onekbar vul PIN! 30 second opekkha koro."
+                        if (lockUntil > 0) "Onekbar vul PIN! 60 second opekkha koro."
                         else "Vul PIN, abar try koro."
                     )
                 }
@@ -197,9 +213,9 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
     val subtitle = when (mode) {
         LockMode.UNLOCK -> "Tomar PIN sudhu ei phone-ei kaj korbe"
         LockMode.SETUP_CHOICE ->
-            "Tumi owner hole nijer PIN set koro. Onno keu app dile " +
-                "tar deya access code bosao — tarpor tomar nijer " +
-                "alada PIN hobe."
+            "Tumi owner hole nijer PIN set koro. Code thakle code " +
+                "bosao (unlimited scan), na thakle free-te daily " +
+                "6ta scan korte parba, PIN lagbe na. " + PlanPolicy.PLAN_TEXT
         LockMode.ENTER_CODE ->
             "Owner tar app theke je code baniye diyeche seta bosao. " +
                 "Code thik hole tumi nijer alada PIN set korte parba."
@@ -271,6 +287,26 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        // v10.1: free free — PIN charai soja dhuke
+                        accessManager.markFreeNoPin()
+                        accessManager.markUser()
+                        accessManager.markLegacyPromptDone()
+                        onUnlocked()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        "🆓 Free Use Kori — Daily 6 Scan",
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        color = EmeraldBull
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 Text(
                     "Onno mobile-e app dile owner tar app-er Engine tab " +
                         "theke code baniye dite parbe.",
@@ -282,7 +318,7 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
                 OutlinedTextField(
                     value = codeInput,
                     onValueChange = {
-                        codeInput = it.uppercase().take(40)
+                        codeInput = it.uppercase().take(60)
                         error = null
                     },
                     label = { Text("Access Code (GURU-XXXXXX-…)") },
@@ -296,20 +332,50 @@ fun PinLockScreen(onUnlocked: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = {
-                        when (val result = AccessCode.verify(codeInput)) {
+                        val lockMs = accessManager.codeLockoutRemainingMs()
+                        if (lockMs > 0) {
+                            error = "Onekbar vul code! " +
+                                "${(lockMs / 1000) + 1} second por try koro."
+                        } else when (val result = AccessCode.verify(codeInput)) {
                             is AccessCodeResult.Valid -> {
-                                // Code plain save hoy na, sudhu activate mark
-                                accessManager.markActivated()
-                                setPinAsAdmin = false
-                                codeInput = ""
-                                error = null
-                                mode = LockMode.SET_PIN
+                                if (accessManager.isCodeAlreadyUsed(codeInput)) {
+                                    error = "Ei code ei phone-e agei use " +
+                                        "hoye geche. Owner-er kach theke " +
+                                        "notun code nao."
+                                } else {
+                                    // Code plain save hoy na, sudhu hash
+                                    accessManager.markCodeUsed(codeInput)
+                                    accessManager.resetCodeAttempts()
+                                    accessManager.markActivated()
+                                    // v10.0: code-er meyad-i plan-er meyad
+                                    accessManager.setPlan(
+                                        result.expiryEpochDay,
+                                        if (result.expiryEpochDay == 0L) {
+                                            "Lifetime plan"
+                                        } else {
+                                            "Code plan"
+                                        }
+                                    )
+                                    setPinAsAdmin = false
+                                    codeInput = ""
+                                    error = null
+                                    mode = LockMode.SET_PIN
+                                }
                             }
-                            is AccessCodeResult.Expired ->
+                            is AccessCodeResult.Expired -> {
+                                accessManager.recordFailedCodeAttempt()
                                 error = "Code-er meyad sesh hoye geche. " +
                                     "Owner-er kach theke notun code nao."
-                            AccessCodeResult.Invalid ->
-                                error = "Code vul. Thikmoto likhe abar try koro."
+                            }
+                            AccessCodeResult.Invalid -> {
+                                val lockUntil =
+                                    accessManager.recordFailedCodeAttempt()
+                                error = if (lockUntil > 0) {
+                                    "Onekbar vul code! 5 minute opekkha koro."
+                                } else {
+                                    "Code vul. Thikmoto likhe abar try koro."
+                                }
+                            }
                         }
                     },
                     modifier = Modifier

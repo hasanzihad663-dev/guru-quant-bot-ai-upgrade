@@ -14,8 +14,8 @@ android {
         applicationId = "com.aistudio.guruquant.kqzvmx"
         minSdk = 24
         targetSdk = 35
-        versionCode = 88
-        versionName = "9.7"
+        versionCode = 92
+        versionName = "10.1"
     }
 
     signingConfigs {
@@ -74,6 +74,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

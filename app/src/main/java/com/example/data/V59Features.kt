@@ -16,20 +16,12 @@ import kotlin.math.abs
  */
 object V59 {
     private fun decided(entries: List<JournalEntry>) =
-        entries.filter { it.result == "WIN" || it.result == "LOSS" }
-            .sortedBy { it.timestampMs }
-    private fun netOf(e: JournalEntry): Double = when (e.result) {
-        "WIN" -> e.stake * e.payoutPct / 100.0
-        "LOSS" -> -e.stake
-        else -> 0.0
-    }
-    private fun signed(v: Double) =
-        (if (v >= 0) "+" else "-") + "%.2f".format(abs(v))
+        JournalStats.decided(entries)
+    private fun netOf(e: JournalEntry): Double = JournalStats.netOf(e)
+    private fun signed(v: Double) = JournalStats.signed(v)
     private fun winPct(list: List<JournalEntry>): Int =
-        if (list.isEmpty()) 0 else list.count { it.result == "WIN" } * 100 / list.size
-    private fun cal(ts: Long): Calendar =
-        Calendar.getInstance(TimeZone.getTimeZone("Asia/Dubai"))
-            .apply { timeInMillis = ts }
+        JournalStats.winPct(list)
+    private fun cal(ts: Long): Calendar = JournalStats.cal(ts)
     private fun rankLine(icon: String, title: String,
                          groups: Map<String, List<JournalEntry>>,
                          needMsg: String, minEach: Int = 3): String {
@@ -44,24 +36,15 @@ object V59 {
     }
     private fun part(label: String, list: List<JournalEntry>) =
         "$label ${winPct(list)}% win net ${signed(list.sumOf { netOf(it) })} (${list.size})"
-    private fun session(h: Int) = when (h) {
-        in 4..11 -> "Asia sokal"; in 12..16 -> "London dupur"
-        in 17..23 -> "NY sondhya"; else -> "govir rat"
-    }
+    private fun session(h: Int) = JournalStats.session(h)
     private fun sessionOf(e: JournalEntry) =
         session(cal(e.timestampMs).get(Calendar.HOUR_OF_DAY))
-    private fun sureBand(c: Int) = when {
-        c >= 63 -> "Sure 63%+"; c >= 58 -> "Sure 58-62%"
-        else -> "Sure 58%-er niche"
-    }
+    private fun sureBand(c: Int) = JournalStats.sureBand(c)
     private fun stakeBand(s: Double) = when {
         s >= 40 -> "stake 40+"; s >= 20 -> "stake 20-39"
         s >= 10 -> "stake 10-19"; else -> "stake 10-er niche"
     }
-    private fun payoutBand(p: Double) = when {
-        p >= 85 -> "payout 85%+"; p >= 75 -> "payout 75-84%"
-        else -> "payout 75%-er niche"
-    }
+    private fun payoutBand(p: Double) = JournalStats.payoutBand(p)
     private fun hourBlock(h: Int) = when (h) {
         in 0..5 -> "rat 0-5"; in 6..11 -> "sokal 6-11"
         in 12..17 -> "dupur 12-17"; else -> "sondhya 18-23"

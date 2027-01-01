@@ -97,6 +97,8 @@ data class QuotexAnalysis(
     val resistance: Double,
     val noTradeReason: String? = null,
     val mtfNote: String? = null,
+    /** v9.9 structured MTF agreement (string-contains na). */
+    val mtfAgree: Boolean? = null,
     val indicatorScore: Int = 0,
     val chartScore: Int = 0,
     val chartNote: String? = null,
@@ -528,6 +530,7 @@ object QuotexAnalyzer {
         publicPackAdjustment: Int = 0,
         publicPackReasons: List<IndicatorReason> = emptyList(),
         tuneWeights: Boolean = true,
+        fadeMode: Boolean = false,
         nowEpochSec: Long = System.currentTimeMillis() / 1000
     ): QuotexAnalysis {
         val expiryStepsEarly = when (expiry) {
@@ -554,10 +557,17 @@ object QuotexAnalyzer {
         // Multi-timeframe confluence: boro timeframe ulta hole score komao
         var score = rawScore
         var mtfNote: String? = null
+        var mtfAgreeStructured: Boolean? = null
         if (higherTfScore != null) {
-            val agree = (rawScore >= 0 && higherTfScore >= 0) ||
-                (rawScore < 0 && higherTfScore < 0)
-            score = if (agree) {
+            // v9.9 zero neutral: 0-ke bullish dhora hobe na.
+            val agree = rawScore != 0 && higherTfScore != 0 &&
+                (rawScore > 0) == (higherTfScore > 0)
+            val neutral = rawScore == 0 || higherTfScore == 0
+            mtfAgreeStructured = if (neutral) null else agree
+            score = if (neutral) {
+                mtfNote = "Boro timeframe neutral (score $higherTfScore) — confluence nai, CENTER dike sabdhan."
+                rawScore
+            } else if (agree) {
                 mtfNote = "Boro timeframe-o ek dike (score $higherTfScore) — confluence ache."
                 (rawScore * 1.1).toInt().coerceIn(-100, 100)
             } else {
@@ -707,9 +717,19 @@ object QuotexAnalyzer {
         // Data quality / stale price check
         val tfSec = expiry.candleTf.krakenMinutes * 60L
         val quality = V16Indicators.dataQuality(candles, tfSec, nowEpochSec)
-        if (quality.qualityPct < 70) {
+        // v9.9 stale/cached data hole score dampen (entry sync
+        // na mille take gate-eo atke, blocker note thake).
+        if (quality.qualityPct < 85) {
             score = (score * quality.qualityPct / 100.0).toInt()
         }
+        reasons.add(IndicatorReason(
+            "Market Reality", "break-even 55.6%", 0,
+            "1m candle-e noise onek beshi. 80% payout-e loss na " +
+                "korte 55.6% win lagbe, seta kothin — Sure% " +
+                "confidence, win guarantee na. External candle " +
+                "Quotex OTC price-er sathe nao milte pare, entry " +
+                "sync na hole nio na."
+        ))
         reasons.add(IndicatorReason(
             "Data Quality / Stale Check",
             "${quality.qualityPct}%",
@@ -785,6 +805,20 @@ object QuotexAnalyzer {
             },
             expiryMatchNote
         ))
+        // v9.9 Fade mode (default OFF): exhaustion-e strong
+        // evidence hole ulta, na hole CENTER. OFF thakle ager
+        // behavior hubhu ek.
+        if (fadeMode) {
+            val fade = FadeMode.evaluate(candles)
+            if (fade.exhaustion) {
+                score = if (fade.directionSign != 0)
+                    fade.directionSign * 38
+                else score.coerceIn(-6, 6)
+                reasons.add(IndicatorReason(
+                    "Fade Mode", "evidence ${fade.evidence}/5",
+                    fade.directionSign, fade.noteBangla))
+            }
+        }
         // v7.9 confirmation: indicator group + chart + MTF mile kina
         val provisionalDir = when {
             score > 0 -> 1; score < 0 -> -1; else -> 0
@@ -902,6 +936,7 @@ object QuotexAnalyzer {
             resistance = resistance,
             noTradeReason = noTradeReason,
             mtfNote = mtfNote,
+            mtfAgree = mtfAgreeStructured,
             payoutWarning = payoutWarning,
             suggestedExpiryLabel = expirySuggestion.first.label,
             expirySuggestionNote = expirySuggestion.second,

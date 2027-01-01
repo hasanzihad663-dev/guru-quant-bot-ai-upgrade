@@ -9,12 +9,62 @@ enum class Direction(val labelBangla: String) {
     NEUTRAL("Sideways / Neutral")
 }
 
+enum class IndicatorGroup { TREND, MOMENTUM, PATTERN, LEVEL, VOLATILITY, VOLUME, OTHER }
+
 data class IndicatorReason(
     val name: String,
     val valueText: String,
     val bias: Int, // +1 bullish, -1 bearish, 0 neutral
-    val explanationBangla: String
+    val explanationBangla: String,
+    val group: IndicatorGroup = IndicatorGroup.OTHER
 )
+
+/** v9.9 structured group registry: exact name -> group.
+ *  StrongFilter ekhon name-contains diye na, ei tag diye count kore,
+ *  tai v1.9/v2.2 indicator-o bad pore na. */
+object IndicatorGroups {
+    private val byName = mapOf(
+        "Supertrend (10,3)" to IndicatorGroup.TREND,
+        "Ichimoku Cloud" to IndicatorGroup.TREND,
+        "Parabolic SAR" to IndicatorGroup.TREND,
+        "Market Structure BOS/CHoCH" to IndicatorGroup.TREND,
+        "Auto Trendline" to IndicatorGroup.TREND,
+        "Elliott Wave (approx)" to IndicatorGroup.TREND,
+        "Aroon (25)" to IndicatorGroup.TREND,
+        "Hull MA (16)" to IndicatorGroup.TREND,
+        "Renko Trend" to IndicatorGroup.TREND,
+        "CCI (20)" to IndicatorGroup.MOMENTUM,
+        "Williams %R (14)" to IndicatorGroup.MOMENTUM,
+        "Vortex (14)" to IndicatorGroup.MOMENTUM,
+        "TRIX (15)" to IndicatorGroup.MOMENTUM,
+        "Fisher Transform" to IndicatorGroup.MOMENTUM,
+        "Elder Ray" to IndicatorGroup.MOMENTUM,
+        "KST" to IndicatorGroup.MOMENTUM,
+        "Coppock" to IndicatorGroup.MOMENTUM,
+        "WaveTrend" to IndicatorGroup.MOMENTUM,
+        "TSI" to IndicatorGroup.MOMENTUM,
+        "DPO (20)" to IndicatorGroup.MOMENTUM,
+        "Heikin Ashi" to IndicatorGroup.PATTERN,
+        "Harmonic Pattern (approx)" to IndicatorGroup.PATTERN,
+        "Pullback Entry + Confirmation" to IndicatorGroup.PATTERN,
+        "Fibonacci" to IndicatorGroup.LEVEL,
+        "Pivot Points" to IndicatorGroup.LEVEL,
+        "Supply/Demand Zone" to IndicatorGroup.LEVEL,
+        "Breakout + Retest" to IndicatorGroup.LEVEL,
+        "Donchian (20)" to IndicatorGroup.LEVEL,
+        "Keltner (20,2)" to IndicatorGroup.VOLATILITY,
+        "Squeeze Momentum" to IndicatorGroup.VOLATILITY,
+        "MFI (14)" to IndicatorGroup.VOLUME,
+        "Volume Spike" to IndicatorGroup.VOLUME,
+        "Smart Money: Order Block" to IndicatorGroup.VOLUME,
+        "Smart Money: Fair Value Gap" to IndicatorGroup.VOLUME,
+        "Smart Money: Liquidity Sweep" to IndicatorGroup.VOLUME,
+        "VWAP Band" to IndicatorGroup.VOLUME,
+        "Volume Delta" to IndicatorGroup.VOLUME,
+        "Liquidity Sweep" to IndicatorGroup.VOLUME
+    )
+    fun of(name: String): IndicatorGroup = byName[name] ?: IndicatorGroup.OTHER
+}
 
 data class AdvancedAnalysis(
     val pair: TradingPair,
@@ -64,6 +114,14 @@ object AnalysisEngine {
         val closes = candles.map { it.close }
         val price = closes.last()
         var score = 0.0
+        // v9.9 correlated/lagging overload fix: ek-i price action
+        // theke asha indicator group-e cap, jeno EMA+SMA+structure
+        // ba RSI+Stochastic+Bollinger mile trend-er sesh prante
+        // (exhaustion) otirikto boro score na dey.
+        var trendGroup = 0.0
+        var oscillatorGroup = 0.0
+        var momentumVolumeGroup = 0.0
+        var levelGroup = 0.0
         val reasons = mutableListOf<IndicatorReason>()
 
         // EMA 9/21/50/200 stack
@@ -81,7 +139,7 @@ object AnalysisEngine {
             price < ema50 -> -6.0
             else -> 0.0
         }
-        score += stackScore
+        trendGroup += stackScore
         reasons.add(
             IndicatorReason(
                 "EMA 9/21/50/200",
@@ -101,7 +159,7 @@ object AnalysisEngine {
             price < ema200 -> -4.0
             else -> 0.0
         }
-        score += ltScore
+        trendGroup += ltScore
         reasons.add(
             IndicatorReason(
                 "EMA 200 (long term)", fmt(ema200, 1), ltScore.compareTo(0.0),
@@ -120,7 +178,7 @@ object AnalysisEngine {
             price < sma50 -> -3.0
             else -> 0.0
         }
-        score += smaScore
+        trendGroup += smaScore
         reasons.add(
             IndicatorReason(
                 "SMA 50", fmt(sma50, 1), smaScore.compareTo(0.0),
@@ -146,7 +204,7 @@ object AnalysisEngine {
                 rsiBase + (config.rsiOversold - rsi) * 0.45
             else -> rsiBase
         }.coerceIn(-12.0, 12.0)
-        score += rsiScore
+        oscillatorGroup += rsiScore
         reasons.add(
             IndicatorReason(
                 "RSI(${config.rsiPeriod})", fmt(rsi, 1), rsiScore.compareTo(0.0),
@@ -168,7 +226,7 @@ object AnalysisEngine {
         val macd = Indicators.macd(closes)
         val histNorm = if (price > 0) macd.histogram / price * 100.0 else 0.0
         val macdScore = (histNorm * 25).coerceIn(-15.0, 15.0)
-        score += macdScore
+        momentumVolumeGroup += macdScore
         reasons.add(
             IndicatorReason(
                 "MACD", "hist ${fmt(macd.histogram, 4)}", macdScore.compareTo(0.0),
@@ -183,7 +241,7 @@ object AnalysisEngine {
         // Bollinger %B
         val bb = Indicators.bollinger(closes)
         val bbScore = ((bb.percentB - 0.5) * 16).coerceIn(-10.0, 10.0)
-        score += bbScore
+        oscillatorGroup += bbScore
         reasons.add(
             IndicatorReason(
                 "Bollinger %B", fmt(bb.percentB), bbScore.compareTo(0.0),
@@ -212,7 +270,7 @@ object AnalysisEngine {
             stochK < 15 -> (15 - stochK) * 0.25
             else -> 0.0
         }).coerceIn(-7.5, 7.5)
-        score += stochScore
+        oscillatorGroup += stochScore
         reasons.add(
             IndicatorReason(
                 "Stochastic", "K ${fmt(stochK, 0)} / D ${fmt(stochD, 0)}",
@@ -242,7 +300,7 @@ object AnalysisEngine {
                 }
             )
         )
-        if (adx >= 25) score *= 1.12 else if (adx < 15) score *= 0.8
+        if (adx >= 25) trendGroup *= 1.06 else if (adx < 15) trendGroup *= 0.85
 
         // VWAP — v1.7 BORO fix: forex data-te volume thake na, tokhon
         // VWAP = sesh price hoto ar "price > VWAP" false hoye prottek
@@ -257,7 +315,7 @@ object AnalysisEngine {
             price < vwap -> -6.0
             else -> 0.0
         }
-        score += vwapScore
+        momentumVolumeGroup += vwapScore
         reasons.add(
             IndicatorReason(
                 "VWAP",
@@ -276,7 +334,7 @@ object AnalysisEngine {
         // OBV / volume trend
         val obv = Indicators.obvTrend(candles)
         val obvScore = obv * 8.0
-        score += obvScore
+        momentumVolumeGroup += obvScore
         reasons.add(
             IndicatorReason(
                 "OBV / Volume", fmt(obv), obvScore.compareTo(0.0),
@@ -296,7 +354,7 @@ object AnalysisEngine {
             structure.startsWith("DOWNTREND") -> -6.0
             else -> 0.0
         }
-        score += structScore
+        trendGroup += structScore
         reasons.add(
             IndicatorReason(
                 "Trend Structure", structure, structScore.compareTo(0.0),
@@ -319,7 +377,7 @@ object AnalysisEngine {
             distResistance < 0.6 && distSupport > 1.2 -> -5.0
             else -> 0.0
         }
-        score += srScore
+        levelGroup += srScore
         reasons.add(
             IndicatorReason(
                 "Support / Resistance",
@@ -351,6 +409,19 @@ object AnalysisEngine {
             if (squeezeResult.reason != null) reasons.add(squeezeResult.reason)
         }
 
+        // v9.9 group cap combine (correlated double-count komano)
+        score += trendGroup.coerceIn(-18.0, 18.0) +
+            oscillatorGroup.coerceIn(-16.0, 16.0) +
+            momentumVolumeGroup.coerceIn(-16.0, 16.0) +
+            levelGroup.coerceIn(-6.0, 6.0)
+        reasons.add(IndicatorReason(
+            "Indicator Group Cap", "trend/oscillator/momentum cap", 0,
+            "Ek-i price action theke asha lagging indicator gula " +
+                "group-e cap kora — trend-er seshe otirikto score " +
+                "diye exhaustion-e vul signal komano. Guarantee na.",
+            IndicatorGroup.OTHER
+        ))
+
         // v2.4 Recent Momentum: sesh 3 candle-er close change ATR
         // diye mapaa. Age lagging trend indicator (EMA stack/200/
         // SMA/structure) score atke rakhto — downtrend-e green
@@ -372,11 +443,12 @@ object AnalysisEngine {
         // ulta dwell barto bole threshold ±7-i rakha. Dui dike
         // soman niyom (mirror), fake direction na.
         val weightedChange = if (closes.size >= 4) {
-            (closes[closes.size - 1] - closes[closes.size - 2]) * 2.0 +
+            // v9.9 last-candle chasing komano: x2.0 -> x1.2
+            (closes[closes.size - 1] - closes[closes.size - 2]) * 1.2 +
                 (closes[closes.size - 2] - closes[closes.size - 3]) * 1.0 +
-                (closes[closes.size - 3] - closes[closes.size - 4]) * 0.5
+                (closes[closes.size - 3] - closes[closes.size - 4]) * 0.8
         } else 0.0
-        val momentumScore = (weightedChange / atrNow * 9.0).coerceIn(-26.0, 26.0)
+        val momentumScore = (weightedChange / atrNow * 8.0).coerceIn(-18.0, 18.0)
         score += momentumScore
         reasons.add(
             IndicatorReason(
@@ -400,11 +472,16 @@ object AnalysisEngine {
         // bodlay na, sudhu atirikto jor kome — CENTER/WAIT age ase,
         // bounce-e BUY atke thake na.
         val stretchAtr = abs(price - ema21) / atrNow
-        val exhausted = stretchAtr > 1.8 &&
-            ((score > 0 && rsi >= config.rsiOverbought) ||
-                (score < 0 && rsi <= config.rsiOversold))
+        // v9.9 exhaustion guard aro kora: stretch 1.5 ATR+ ar
+        // RSI ba Bollinger extreme eki dike hole jor onek kome.
+        // Code comment-er real hisab: EUR/USD strong SELL
+        // next-candle win 33.8%, Gold 38.3% — strong score manei
+        // porer candle nishchit na.
+        val exhausted = stretchAtr > 1.5 &&
+            ((score > 0 && (rsi >= config.rsiOverbought || bb.percentB >= 0.95)) ||
+                (score < 0 && (rsi <= config.rsiOversold || bb.percentB <= 0.05)))
         if (exhausted) {
-            score *= 0.78
+            score *= if (stretchAtr > 2.3) 0.55 else 0.68
             reasons.add(
                 IndicatorReason(
                     "Exhaustion Check", "stretch ${fmt(stretchAtr)} ATR",
@@ -416,7 +493,21 @@ object AnalysisEngine {
             )
         }
 
-        return score.toInt().coerceIn(-100, 100) to reasons
+        val tagged = reasons.map { r ->
+            if (r.group != IndicatorGroup.OTHER) r else r.copy(group = when {
+                r.name.startsWith("EMA") || r.name.startsWith("SMA") ||
+                    r.name == "Trend Structure" -> IndicatorGroup.TREND
+                r.name.startsWith("RSI") || r.name == "MACD" ||
+                    r.name == "Stochastic" ||
+                    r.name.startsWith("Recent Momentum") -> IndicatorGroup.MOMENTUM
+                r.name.startsWith("Bollinger") || r.name.startsWith("ADX") ->
+                    IndicatorGroup.VOLATILITY
+                r.name == "VWAP" || r.name.startsWith("OBV") -> IndicatorGroup.VOLUME
+                r.name.startsWith("Support") -> IndicatorGroup.LEVEL
+                else -> IndicatorGroup.OTHER
+            })
+        }
+        return score.toInt().coerceIn(-100, 100) to tagged
     }
 
     /** Legacy score ar v1.6 notun indicator score alada kore. */
@@ -433,8 +524,11 @@ object AnalysisEngine {
     }
 
     fun blendScore(legacyScore: Int, v16Score: Int, v16Weight: Double = 0.30): Int {
+        // v9.9: live scoreCandles-er sathe mil rekhe notun
+        // indicator-er mot weight komano (correlated overload).
         val w = v16Weight.coerceIn(0.0, 1.0)
-        return (legacyScore * (1.0 - w) + v16Score * w).toInt().coerceIn(-100, 100)
+        return (legacyScore * (1.0 - w * 0.67) + v16Score * (w * 0.40))
+            .toInt().coerceIn(-100, 100)
     }
 
     /**
@@ -465,10 +559,16 @@ object AnalysisEngine {
         // weight vag kore (default-e mot ~5%), calibration vange na.
         val v22 = V22Indicators.evaluate(candles)
         val w = v16Weight.coerceIn(0.0, 1.0)
-        val finalScore = (legacyScore * (1.0 - w) +
-            v16.score * (w * 2.0 / 3.0) +
-            v19.score * (w / 6.0) +
-            v22.score * (w / 6.0)).toInt().coerceIn(-100, 100)
+        // v9.9: default-e legacy 80% + v1.6 12% + v1.9 4% + v2.2 4%
+        // (age 70/20/5/5) — ek-i lagging signal bar bar gonona kom.
+        val legacyW = 1.0 - w * 0.67
+        val v16W = w * 0.40
+        val v19W = w * 0.135
+        val v22W = w * 0.135
+        val finalScore = (legacyScore * legacyW +
+            v16.score * v16W +
+            v19.score * v19W +
+            v22.score * v22W).toInt().coerceIn(-100, 100)
         val reasons = legacyReasons + v16.reasons + v19.reasons +
             v22.reasons +
             IndicatorReason(
@@ -476,10 +576,10 @@ object AnalysisEngine {
             "Ager $legacyScore · v1.6 ${v16.score} · " +
                 "v1.9 ${v19.score} · v2.2 ${v22.score} · Final $finalScore",
             finalScore.compareTo(0),
-            "Ager indicator ${((1.0 - w) * 100).toInt()}% + v1.6 " +
-                "indicator ${(w * 2.0 / 3.0 * 100).toInt()}% + v1.9 " +
-                "indicator ${(w / 6.0 * 100).toInt()}% + v2.2 " +
-                "indicator ${(w / 6.0 * 100).toInt()}% miliye final " +
+            "Ager indicator ${(legacyW * 100).toInt()}% + v1.6 " +
+                "indicator ${(v16W * 100).toInt()}% + v1.9 " +
+                "indicator ${(v19W * 100).toInt()}% + v2.2 " +
+                "indicator ${(v22W * 100).toInt()}% miliye final " +
                 "score. Dol gula ulta bolle score kome — Sure% " +
                 "confidence, win guarantee na."
         )

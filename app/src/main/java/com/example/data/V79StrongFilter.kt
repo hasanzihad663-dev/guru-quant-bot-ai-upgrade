@@ -36,20 +36,13 @@ object StrongFilter {
         mtfAgree: Boolean? = null
     ): Confirmation {
         if (dirSign == 0) return Confirmation(0, 0)
-        val groups = listOf(
-            listOf("EMA", "Trend", "Structure", "Supertrend", "Ichimoku"),
-            listOf("RSI", "MACD", "Stochastic", "Momentum", "CCI"),
-            listOf("Pattern", "Confirmation", "Heikin"),
-            listOf("Support", "Resistance", "Pivot", "Fibonacci"),
-            listOf("Bollinger", "ATR", "Squeeze", "Volatility"),
-            listOf("Volume", "OBV", "VWAP", "Smart", "Order Block")
-        )
+        // v9.9 structured group tag diye count (name-contains na),
+        // tai v1.9/v2.2 indicator-o group-e dhore.
         var confirmed = 0
         var counted = 0
-        for (keys in groups) {
-            val rs = reasons.filter { r ->
-                keys.any { r.name.contains(it, true) }
-            }
+        for (group in IndicatorGroup.entries) {
+            if (group == IndicatorGroup.OTHER) continue
+            val rs = reasons.filter { it.group == group }
             if (rs.isEmpty()) continue
             val net = rs.sumOf { it.bias }
             // Neutral group (net 0) confirmation-er biruddhe na —

@@ -75,7 +75,7 @@ object FlipLog {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val ordered = entries.reversed()
         val sb = StringBuilder()
-        sb.appendLine("GURU Quant Bot v9.7 — Flip Log")
+        sb.appendLine("GURU Quant Bot v10.1 — Flip Log")
         sb.appendLine("Export: ${fmt.format(Date())}")
         if (ordered.isNotEmpty()) {
             sb.appendLine(

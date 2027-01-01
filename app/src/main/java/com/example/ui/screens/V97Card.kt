@@ -121,7 +121,7 @@ fun V97SignalCenterCard(
     QuantCard(Modifier.fillMaxWidth()) {
         Column {
             Text(
-                "📡 Signal Center (v9.7)",
+                "📡 Signal Center (v9.9)",
                 color = TextPrimary, fontFamily = SpaceGroteskFontFamily,
                 fontWeight = FontWeight.Bold, fontSize = 16.sp
             )

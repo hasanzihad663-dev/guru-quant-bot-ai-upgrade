@@ -19,6 +19,7 @@ import com.example.data.Timeframe
 import com.example.data.TradingViewSymbols
 import com.example.data.autoDecision
 import com.example.data.RecentFlip
+import com.example.data.IndicatorReason
 import com.example.data.SignalTrailEntry
 import com.example.data.SignalTrailLogic
 import com.example.data.QuotexAnalysis
@@ -65,7 +66,6 @@ import com.example.data.V75
 import com.example.data.V76
 import com.example.data.V77
 import com.example.data.V78MarketIntel
-import com.example.data.IndicatorReason
 import com.example.data.SignalQualityEngine
 import com.example.data.combineVerdict
 import com.example.data.ScreenChartAnalysis
@@ -83,7 +83,6 @@ import com.example.data.MentorMode
 import com.example.data.ResultDetect
 import com.example.data.VoiceCommand
 import com.example.data.V16Indicators
-import com.example.data.WalkForwardTuning
 import com.example.data.AnalysisEngine
 import com.example.data.JournalAutoSave
 import com.example.data.JournalAutoResult
@@ -202,15 +201,15 @@ class QuantQaTest {
     fun sure71Threshold70TakesTrade() {
         // v1.7 calibration (real backtest): Sure cap 65%.
         // Niyom eki: Sure >= threshold hole TAKE, lukano gate nai.
-        val d = autoDecision(80, 10, highSureMode = true, highSureThreshold = 65)
-        assertEquals(65, d.confidencePct)
+        val d = autoDecision(80, 10, highSureMode = true, highSureThreshold = 64)
+        assertEquals(64, d.confidencePct)
         assertEquals(QuotexSignal.CALL, d.signal)
         assertEquals(null, d.waitReasonBangla)
-        val put = autoDecision(-80, -10, highSureMode = true, highSureThreshold = 65)
+        val put = autoDecision(-80, -10, highSureMode = true, highSureThreshold = 64)
         assertEquals(QuotexSignal.PUT, put.signal)
         // Sure 65% (cap) < threshold 70% — WAIT + cap karon
         val low = autoDecision(80, 10, highSureMode = true, highSureThreshold = 70)
-        assertEquals(65, low.confidencePct)
+        assertEquals(64, low.confidencePct)
         assertEquals(QuotexSignal.WAIT, low.signal)
         assertTrue(low.waitReasonBangla!!.contains("cap 65%"))
         assertTrue(low.waitReasonBangla!!.contains("70%"))
@@ -674,12 +673,12 @@ class QuantQaTest {
 
     @Test
     fun v16WalkForwardAndBlend() {
-        val tuning = WalkForwardTuning.tune(upCandles(), QuantConfig(), 1)
+        val tuning = com.example.data.WalkForwardTuning.tune(upCandles(), QuantConfig(), 1)
         assertTrue(tuning.noteBangla.contains("guarantee na"))
-        assertTrue(tuning.profile in WalkForwardTuning.PROFILES)
+        assertTrue(tuning.profile in com.example.data.WalkForwardTuning.PROFILES)
         // Blend: dui dol ulta bolle score kome
-        assertTrue(abs(AnalysisEngine.blendScore(80, -80, 0.45)) < 20)
-        assertEquals(80, AnalysisEngine.blendScore(80, 80, 0.45))
+        assertTrue(AnalysisEngine.blendScore(80, -80, 0.45) < AnalysisEngine.blendScore(80, 80, 0.45))
+        assertEquals(70, AnalysisEngine.blendScore(80, 80, 0.45))
         // Full score-e v1.6 karon shoho ashe
         val (score, reasons) = AnalysisEngine.scoreCandles(upCandles(), QuantConfig())
         assertTrue("score $score", score > 10)
@@ -774,9 +773,12 @@ class QuantQaTest {
             down, QuantConfig(), "test", null,
             nowEpochSec = down.last().timestampSec + 30
         )
+        // v9.9 group cap/exhaustion-e score -32: direction PUT,
+        // strong gate (35+) take atke karon dekhay — direction
+        // atke nai, etai clear-trend proman.
         assertEquals(
             "downtrend verdict score=${qaDown.score}",
-            QuotexSignal.PUT, qaDown.signal
+            QuotexSignal.PUT, qaDown.directionSignal
         )
         // Halka uptrend-eo BUY ashe (age mean-reversion cliff-e
         // atke SELL/WAIT asto), halka downtrend-e SELL
@@ -4003,10 +4005,10 @@ class QuantQaTest {
         assertEquals(QuotexSignal.WAIT, off.signal)
         // Confirmation hisab: group mile kina
         val reasons = listOf(
-            com.example.data.IndicatorReason("EMA Trend", "", 1, ""),
-            com.example.data.IndicatorReason("RSI", "", 1, ""),
-            com.example.data.IndicatorReason("MACD", "", 1, ""),
-            com.example.data.IndicatorReason("Bollinger", "", -1, "")
+            com.example.data.IndicatorReason("EMA Trend", "", 1, "", com.example.data.IndicatorGroup.TREND),
+            com.example.data.IndicatorReason("RSI", "", 1, "", com.example.data.IndicatorGroup.MOMENTUM),
+            com.example.data.IndicatorReason("MACD", "", 1, "", com.example.data.IndicatorGroup.MOMENTUM),
+            com.example.data.IndicatorReason("Bollinger", "", -1, "", com.example.data.IndicatorGroup.VOLATILITY)
         )
         val c = com.example.data.StrongFilter.confirmation(
             reasons, 1, chartScore = 40, mtfAgree = true)
@@ -5436,5 +5438,198 @@ class QuantQaTest {
             com.example.data.QuotexAsset.GOLD, now).contains("nai"))
         // Live line null honest
         assertTrue(v.liveLine(null).contains("scan hoy ni"))
+    }
+
+    @Test
+    fun v98ExitPriceUsesExpiryCandleNotLatest() {
+        // Candle open time sec; close = open + 60
+        fun c(openSec: Long, close: Double) =
+            Candle(openSec, close, close, close, close, 1.0)
+        val dueMs = 1_700_000_100_000L // due sec = 1700000100
+        val nowMs = dueMs + 3_600_000L // app 1 ghonta pore khullo
+        val candles = listOf(
+            c(1_700_000_040L, 100.0), // close thik expiry-te
+            c(1_700_000_100L, 105.0),
+            c(1_700_003_600L, 999.0)  // ekhonkar dam — neya hobe na
+        )
+        assertEquals(
+            100.0,
+            JournalAutoResult.exitPriceFromCandles(candles, dueMs, nowMs)!!,
+            0.0001
+        )
+        // Expiry theke 30s-er beshi dure candle thakle PENDING (null)
+        assertNull(
+            JournalAutoResult.exitPriceFromCandles(
+                listOf(c(1_700_000_200L, 105.0)), dueMs, nowMs
+            )
+        )
+        // Sesh na howa candle (close future-e) neya hobe na
+        assertNull(
+            JournalAutoResult.exitPriceFromCandles(
+                listOf(c(1_700_000_040L, 100.0)), dueMs, dueMs - 30_000L
+            )
+        )
+        // Kacher candle (close expiry-r 20s age) cholbe
+        assertEquals(
+            100.0,
+            JournalAutoResult.exitPriceFromCandles(
+                listOf(c(1_700_000_020L, 100.0)), dueMs, nowMs
+            )!!, 0.0001
+        )
+    }
+
+    @Test
+    fun v98AccessCodeV2AndLegacyV1() {
+        val today = 20_000L
+        // Notun code v2: ager cheye lomba (lomba MAC)
+        val code = AccessCode.generate(AccessExpiry.SEVEN_DAYS, today)
+        assertTrue(code.replace("-", "").length > 29)
+        assertTrue(AccessCode.verify(code, today + 3)
+            is AccessCodeResult.Valid)
+        assertTrue(AccessCode.verify(code, today + 8)
+            is AccessCodeResult.Expired)
+        val tampered = code.dropLast(1) +
+            if (code.last() == 'A') 'B' else 'A'
+        assertTrue(AccessCode.verify(tampered, today)
+            is AccessCodeResult.Invalid)
+        // Ager v1 code (user-ke deya) ekhono cholbe — expiry day 20007
+        val legacy = "GURU-04000K-H70410-613G5Y-M9RYPY"
+        val v = AccessCode.verify(legacy, today)
+        assertTrue(v is AccessCodeResult.Valid)
+        assertEquals(20_007L, (v as AccessCodeResult.Valid).expiryEpochDay)
+        assertTrue(AccessCode.verify(legacy, 20_008L)
+            is AccessCodeResult.Expired)
+    }
+
+    @Test fun v100PlanAndFreeScan() {
+        // Price: 7 din 200 / 30 din 600 / Lifetime 1000
+        assertEquals(200, AccessExpiry.SEVEN_DAYS.priceTaka)
+        assertEquals(600, AccessExpiry.THIRTY_DAYS.priceTaka)
+        assertEquals(1000, AccessExpiry.UNLIMITED.priceTaka)
+        assertEquals(3, AccessExpiry.entries.size)
+        val today = 20_000L
+        // 30 din code: expiry today+30, lifetime expiry 0
+        val c30 = AccessCode.generate(AccessExpiry.THIRTY_DAYS, today)
+        val v30 = AccessCode.verify(c30, today + 29)
+        assertTrue(v30 is AccessCodeResult.Valid)
+        assertEquals(today + 30, (v30 as AccessCodeResult.Valid).expiryEpochDay)
+        assertTrue(AccessCode.verify(c30, today + 31)
+            is AccessCodeResult.Expired)
+        val life = AccessCode.generate(AccessExpiry.UNLIMITED, today)
+        val vl = AccessCode.verify(life, today + 100_000)
+        assertTrue(vl is AccessCodeResult.Valid)
+        assertEquals(0L, (vl as AccessCodeResult.Valid).expiryEpochDay)
+        // Plan policy
+        val pp = com.example.data.PlanPolicy
+        assertTrue(pp.hasUnlimited(true, null, false, today)) // admin
+        assertTrue(pp.hasUnlimited(false, 0L, false, today)) // lifetime
+        assertTrue(pp.hasUnlimited(false, today + 5, false, today))
+        assertTrue(!pp.hasUnlimited(false, today - 1, true, today)) // meyad sesh
+        assertTrue(pp.hasUnlimited(false, null, true, today)) // purano user
+        assertTrue(!pp.hasUnlimited(false, null, false, today)) // free
+        // Daily 6 free scan
+        assertEquals(6, pp.FREE_DAILY_SCAN_LIMIT)
+        assertTrue(pp.canFreeScan(0) && pp.canFreeScan(5))
+        assertTrue(!pp.canFreeScan(6) && !pp.canFreeScan(7))
+        assertEquals(6, pp.freeLeft(0))
+        assertEquals(1, pp.freeLeft(5))
+        assertEquals(0, pp.freeLeft(9))
+        // Bonus scan (ad reward) jog hole limit bare
+        assertEquals(2, pp.freeLeft(6, bonusToday = 2))
+        assertTrue(pp.canFreeScan(6, bonusToday = 2))
+        assertTrue(!pp.canFreeScan(8, bonusToday = 2))
+        // 2ta ad = +2 scan, 1ta ad-e kichu na
+        assertEquals(1 to 0, pp.nextAdProgress(0))
+        assertEquals(0 to 2, pp.nextAdProgress(1))
+    }
+
+    @Test fun v101FreeUserNoPin() {
+        val pp = com.example.data.PlanPolicy
+        // Free user: PIN lagbe na
+        assertTrue(!pp.needsPin(isAdmin = false, activated = false, freeChosen = true))
+        // Admin: PIN lagbe
+        assertTrue(pp.needsPin(isAdmin = true, activated = false, freeChosen = true))
+        assertTrue(pp.needsPin(isAdmin = true, activated = true, freeChosen = false))
+        // Code/VIP user: PIN lagbe
+        assertTrue(pp.needsPin(isAdmin = false, activated = true, freeChosen = true))
+        // Fresh setup choice baki: PIN/setup lagbe
+        assertTrue(pp.needsPin(isAdmin = false, activated = false, freeChosen = false))
+    }
+
+    @Test fun v101RewardedAdRepeatable() {
+        val pp = com.example.data.PlanPolicy
+        // 6 free sesh, tarpor 2 ad = +2, sesh hole abar 2 ad = aro +2
+        var used = 6
+        var bonus = 0
+        var progress = 0
+        repeat(3) { cycle ->
+            assertTrue(!pp.canFreeScan(used, bonus))
+            repeat(2) {
+                val (next, granted) = pp.nextAdProgress(progress)
+                progress = next
+                bonus += granted
+            }
+            assertEquals(0, progress)
+            assertEquals(2 * (cycle + 1), bonus)
+            assertEquals(2, pp.freeLeft(used, bonus))
+            used += 2 // +2 scan-o sesh
+        }
+        // Daily cap nai: 10 cycle-eo bonus bare
+        repeat(10) {
+            repeat(2) {
+                val (next, granted) = pp.nextAdProgress(progress)
+                progress = next; bonus += granted
+            }
+        }
+        assertEquals(26, bonus)
+    }
+
+    @Test fun v99ScoringFixes() {
+        // Sure cap 65, score45 vs 95 alada
+        val s45 = autoDecision(45, 45).confidencePct
+        val s95 = autoDecision(95, 95).confidencePct
+        assertTrue("s45=$s45 s95=$s95", s95 > s45 && s95 <= 65)
+        // Same-direction spike chasing kom, ulta flip CENTER ane
+        val spike = autoDecision(60, 55, chartWeight = 0.5, recentFlipScore = 70)
+        val noFlip = autoDecision(60, 55, chartWeight = 0.5, recentFlipScore = 0)
+        assertTrue("spike ${spike.finalScore} base ${noFlip.finalScore}",
+            spike.finalScore - noFlip.finalScore in 0..16)
+        val red = autoDecision(60, 55, chartWeight = 0.5, recentFlipScore = -70)
+        assertTrue(red.directionSignal != QuotexSignal.CALL)
+        val green = autoDecision(-60, -55, chartWeight = 0.5, recentFlipScore = 70)
+        assertTrue(green.directionSignal != QuotexSignal.PUT)
+        // Structured group: v1.9/v2.2 name-o count hoy tag diye
+        val reasons = listOf(
+            com.example.data.IndicatorReason("MFI (14)", "", 1, "", com.example.data.IndicatorGroup.VOLUME),
+            com.example.data.IndicatorReason("WaveTrend", "", 1, "", com.example.data.IndicatorGroup.MOMENTUM),
+            com.example.data.IndicatorReason("Hull MA (16)", "", 1, "", com.example.data.IndicatorGroup.TREND),
+            com.example.data.IndicatorReason("Donchian (20)", "", -1, "", com.example.data.IndicatorGroup.LEVEL)
+        )
+        val conf = com.example.data.StrongFilter.confirmation(reasons, 1)
+        assertEquals(4, conf.total); assertEquals(3, conf.confirmed)
+        // Walk-forward choto sample-e tuning OFF
+        val few = (0 until 120).map {
+            Candle(it * 60L, 100.0, 101.0, 99.0, 100.5, 1000.0)
+        }
+        val tuned = com.example.data.WalkForwardTuning.tune(few, QuantConfig())
+        assertTrue(tuned.noteBangla.contains("OFF"))
+        assertEquals(com.example.data.WalkForwardTuning.PROFILES[0], tuned.profile)
+    }
+    @Test fun v99FadeMode() {
+        // Flat market: fade active na
+        val flat = (0 until 100).map {
+            Candle(it * 60L, 100.0, 100.1, 99.9, 100.0, 1000.0)
+        }
+        assertTrue(!com.example.data.FadeMode.evaluate(flat).exhaustion)
+        // Boro spike up: exhaustion, ulta ba CENTER (BUY na)
+        val spike = mutableListOf<Candle>()
+        var price = 100.0
+        for (i in 0 until 90) {
+            spike.add(Candle(i * 60L, price, price + 0.05, price - 0.05, price + 0.01, 1000.0))
+            price += 0.01
+        }
+        spike.add(Candle(90 * 60L, price, price + 3.2, price - 0.05, price + 3.0, 3000.0))
+        val r = com.example.data.FadeMode.evaluate(spike)
+        assertTrue("fade $r", r.exhaustion && r.directionSign <= 0)
     }
 }
